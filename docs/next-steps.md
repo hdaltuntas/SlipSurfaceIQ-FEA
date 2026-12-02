@@ -12,11 +12,18 @@ shear-lag gate: 4/8/16/32 segment head-reaction errors are approximately 1.382%,
 0.3464%, 0.08667% and 0.02167%. It uses a scalar axial slip field, not a guessed normal
 penalty. [Embedded transfer](b5-embedded-bond-transfer.md).
 
-This does not close RS2 Anchored Sheet Pile Wall B5. Next numerical work is the
-**unbonded pretensioned tendon / wall-head connector** in series with the BOND4 bonded
-tail, followed by a combined-system benchmark. The other B5 blocker remains the
-authoritative Material 1 Young's modulus and friction angle from the official starting
-model.
+The **unbonded pretensioned tendon / wall-head connector** is now implemented as
+`TENDON3` in series with `BOND4` (`add_unbonded_tendon_connector` /
+`add_tieback_with_bond_slip`) and passes the independent series-tieback gate
+(`b5-tieback-series`): 4/8/16/32-segment series pull-out errors are 0.5654%, 0.1426%,
+0.03573% and 0.008937%, lock-off pretension transfers with < 4e-14 kN/m bond-start
+point-load leakage, and an inclined tieback on a flexible `BEAM2` wall closes global
+`Fx/Fy/Mz` and bond-start series transfer to ~1e-13.
+[Series connector](b5-tieback-series-connector.md).
+
+This still does not close RS2 Anchored Sheet Pile Wall B5: the remaining B5 blocker is
+capturing the authoritative Material 1 Young's modulus and friction angle from the
+official starting model before promoting the full tutorial into an external CI gate.
 
 
 ## 4 November 2026 F7 local execution

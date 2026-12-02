@@ -147,17 +147,20 @@ field, and the verified bond law is integrated at two Gauss points. The dedicate
 32-segment head-reaction error is approximately 0.0217%.
 See [b5-embedded-bond-transfer.md](b5-embedded-bond-transfer.md).
 
-This closes the **bonded tail** mechanics prerequisite only. The RS2 tieback also contains
-an unbonded length in series with the bonded length and a pretensioned wall-head
-connection. Those pieces must be assembled and verified before the tutorial response can
-be compared.
+The unbonded free length and pretensioned wall-head connection are now implemented as
+`TENDON3` in series with `BOND4` via `add_unbonded_tendon_connector` /
+`add_tieback_with_bond_slip`. The dedicated `b5-tieback-series` workflow verifies series
+elastic shear-lag convergence (32-segment error ~0.00894%), lock-off pretension with
+zero bond-start point-load leakage (< 4e-14 kN/m), an inclined tieback on a flexible
+`BEAM2` wall with exact global `Fx/Fy/Mz` equilibrium, and independent steel vs bond
+yielding. See [b5-tieback-series-connector.md](b5-tieback-series-connector.md).
 
-Therefore B5 remains **BLOCKED / NOT A PASS** until both conditions are met:
+Therefore B5 remains **BLOCKED / NOT A PASS** until the remaining input blocker is closed:
 
 1. the exact Material 1 E and friction angle from the official starting model are
-   captured from an authoritative source; and
-2. an independently verified unbonded tendon / wall-head connector is assembled in
-   series with the verified BOND4 bonded tail, including pretension staging.
+   captured from an authoritative source (and any constant-pretension installation-stage
+   semantics vs lock-off pretension difference is explicitly verified against the official
+   tutorial).
 
-Only after those blockers are closed should the 59 kN / 71 kNm response targets and
+Only after that blocker is closed should the 59 kN / 71 kNm response targets and
 full-model mesh-convergence tolerances be promoted into a strict CI gate.
