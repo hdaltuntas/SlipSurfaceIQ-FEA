@@ -65,7 +65,9 @@ class Mesh:
             self, "node_sets", {k: np.asarray(v, dtype=np.int64) for k, v in self.node_sets.items()}
         )
         cont = [
-            b for b in self.blocks if b.etype in (ElemType.T3, ElemType.T6, ElemType.Q4, ElemType.Q8)
+            b
+            for b in self.blocks
+            if b.etype in (ElemType.T3, ElemType.T6, ElemType.Q4, ElemType.Q8)
         ]
         default_npe = cont[0].etype.nodes_per_edge if cont else 2
 

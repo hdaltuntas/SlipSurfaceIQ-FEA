@@ -151,7 +151,7 @@ def test_gravity_equilibrium_rejects_partial_load_split_and_prior_loads():
         gravity_equilibrium_budget(full_model, tampered, 0)
 
 
-# ------------------------------------------------------------------ #21 dry_load_balance & excavation_balance
+# --- #21 dry_load_balance & excavation_balance
 def _split_top_layered_mesh():
     mesh = layered_box(4.0, [0.0, -3.0], -6.0, nx=4, ny_per_layer=[2, 2], etype=ElemType.T3)
     blk = mesh.continuum_blocks()[0]
@@ -273,7 +273,7 @@ def test_line_profile_excess_pore_returns_zero_on_active_drained_blocks():
     res = api.run(model)
     assert res.last.excess_pore == {}
 
-    # Query across active bottom layer (y = -4.5): must return 0.0, valid region 2, finite display_xy.
+    # Active bottom layer (y = -4.5) must return 0.0, region 2, and finite display_xy.
     active_prof = line_profile(res, (0.5, -4.5), (3.5, -4.5), field="excess_pore", count=7)
     np.testing.assert_allclose(active_prof.values, 0.0, atol=1e-12)
     assert np.all(active_prof.regions == 2)
@@ -320,11 +320,26 @@ def test_structural_field_review_filters_to_finest_mesh_pair_only():
         }
 
     stages = [api.Stage("s1", active_structures={"pile"})]
-    # Coarse mesh h=2.0 has an outlier peak of 100.0; medium h=1.0 and fine h=0.5 are ~10.0 and 10.5.
+    # Coarse h=2.0 has an outlier peak; medium and fine meshes are around 10.0 and 10.5.
     rows = [
-        {"h_m": 2.0, "stage": "s1", "profiles": {"pile": profile(100.0)}, "signed_profiles": {"pile": profile(100.0, "signed_local")}},
-        {"h_m": 1.0, "stage": "s1", "profiles": {"pile": profile(10.0)}, "signed_profiles": {"pile": profile(10.0, "signed_local")}},
-        {"h_m": 0.5, "stage": "s1", "profiles": {"pile": profile(10.5)}, "signed_profiles": {"pile": profile(10.5, "signed_local")}},
+        {
+            "h_m": 2.0,
+            "stage": "s1",
+            "profiles": {"pile": profile(100.0)},
+            "signed_profiles": {"pile": profile(100.0, "signed_local")},
+        },
+        {
+            "h_m": 1.0,
+            "stage": "s1",
+            "profiles": {"pile": profile(10.0)},
+            "signed_profiles": {"pile": profile(10.0, "signed_local")},
+        },
+        {
+            "h_m": 0.5,
+            "stage": "s1",
+            "profiles": {"pile": profile(10.5)},
+            "signed_profiles": {"pile": profile(10.5, "signed_local")},
+        },
     ]
     sens = support_field_sensitivity(rows, (2.0, 1.0, 0.5), stages, ("pile",), ())
     # support_field_sensitivity emits both (2.0->1.0) and (1.0->0.5) pairs.
@@ -332,14 +347,17 @@ def test_structural_field_review_filters_to_finest_mesh_pair_only():
 
     review = structural_field_review(sens)
     assert review["status"] == "diagnostic_only"
-    # Only the finest pair (to_h_m == 0.5) should appear in ranked, and peaks must NOT include 100.0.
+    # Only the finest pair should appear in ranked; its peaks must exclude 100.0.
     assert len(review["ranked"]) == 6  # 2 modes * 3 components (N, V, M) for the single finest pair
     assert all(item["to_h_m"] == pytest.approx(0.5) for item in review["ranked"])
     assert all(item["from_h_m"] == pytest.approx(1.0) for item in review["ranked"])
-    assert all(item["cross_stage_reference_peak"] == pytest.approx(10.5) for item in review["ranked"])
+    assert all(
+        item["cross_stage_reference_peak"] == pytest.approx(10.5)
+        for item in review["ranked"]
+    )
 
 
-# ------------------------------------------------------------------ #36 recovery & support_coverage_acceptance
+# --- #36 recovery & support_coverage_acceptance
 def test_recovery_raises_value_error_instead_of_stop_iteration_on_empty_gp_values():
     mesh = rectangle(2.0, 2.0, 1, 1, ElemType.T3)
     with pytest.raises(ValueError, match="gp_values"):

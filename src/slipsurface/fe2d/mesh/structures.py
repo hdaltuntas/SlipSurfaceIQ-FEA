@@ -424,11 +424,11 @@ def insert_interface(mesh: Mesh, edge_set: str, tag: str, side: str = "left") ->
         touch = touch_by_block[bi]
         if touch.size:
             move_mask = np.zeros(touch.size, dtype=bool)
-            fallback_idx = []
+            fallback_idx: list[int] = []
             for idx, ei in enumerate(touch.tolist()):
-                s_val = elem_side.get((bi, ei))
-                if s_val is not None:
-                    move_mask[idx] = sgn * s_val > 0
+                elem_side_value = elem_side.get((bi, ei))
+                if elem_side_value is not None:
+                    move_mask[idx] = sgn * elem_side_value > 0
                 else:
                     fallback_idx.append(idx)
             if fallback_idx:
