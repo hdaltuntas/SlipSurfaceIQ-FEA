@@ -89,7 +89,7 @@ class DofMap:
         scalar = np.zeros(nn, dtype=bool)
         if scalar_nodes is not None and np.asarray(scalar_nodes).size:
             ids = np.asarray(scalar_nodes, dtype=np.int64).ravel()
-            if int(ids.min()) < 0 or int(ids.max()) >= nn:
+            if int(np.min(ids)) < 0 or int(np.max(ids)) >= nn:
                 raise ModelError("scalar node index out of range")
             scalar[ids] = True
             if ties is not None and len(ties):

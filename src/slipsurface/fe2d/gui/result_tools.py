@@ -639,7 +639,7 @@ class StructureForceDialog(QDialog):
         super().__init__(parent)
         from .editing import structure_label
 
-        self.result, self.tag = result, tag
+        self.solve_result, self.tag = result, tag
         self.setWindowTitle(f"Section forces · {structure_label(result.model, tag)}")
         self.resize(980, 680)
         layout = QVBoxLayout(self)
@@ -685,20 +685,20 @@ class StructureForceDialog(QDialog):
         self.refresh()
 
     def _has_forces(self, index: int) -> bool:
-        snapshots = [self.result.initial, *self.result.stages]
+        snapshots = [self.solve_result.initial, *self.solve_result.stages]
         if not 0 <= index < len(snapshots):
             return False
         try:
-            _, segments = structure_segments(self.result, snapshots[index], self.tag)
+            _, segments = structure_segments(self.solve_result, snapshots[index], self.tag)
         except Exception:
             return False
         return any(np.isfinite(seg.forces).any() for seg in segments)
 
     def refresh(self, *_):
         i = self.stage.currentData() or 0
-        st = self.result.initial if i == 0 else self.result.stages[i - 1]
+        st = self.solve_result.initial if i == 0 else self.solve_result.stages[i - 1]
         try:
-            self.kind, self.segments = structure_segments(self.result, st, self.tag)
+            self.kind, self.segments = structure_segments(self.solve_result, st, self.tag)
         except Exception as exc:
             self.kind, self.segments = "beam", []
             self.status.setText(str(exc))
@@ -719,9 +719,9 @@ class StructureForceDialog(QDialog):
         s, values = force_trace(self.segments, k)
         self.trace.set_data(s, values, title, unit)
         i = self.stage.currentData() or 0
-        st = self.result.initial if i == 0 else self.result.stages[i - 1]
+        st = self.solve_result.initial if i == 0 else self.solve_result.stages[i - 1]
         traces = [
-            segment_end_displacements(self.result, st, chain)
+            segment_end_displacements(self.solve_result, st, chain)
             for chain in structure_chains(self.segments)
         ]
         arrays = [[] for _ in range(4)]
@@ -760,7 +760,7 @@ class StructureDisplacementDialog(QDialog):
 
     def __init__(self, result, stage_index, parent=None):
         super().__init__(parent)
-        self.result = result
+        self.solve_result = result
         self.setWindowTitle("Displacement · tunnel / pile")
         self.resize(920, 640)
         layout = QVBoxLayout(self)
@@ -809,15 +809,15 @@ class StructureDisplacementDialog(QDialog):
             self.status.setText("No lining or pile.")
             return
         i = self.stage.currentData() or 0
-        st = self.result.initial if i == 0 else self.result.stages[i - 1]
+        st = self.solve_result.initial if i == 0 else self.solve_result.stages[i - 1]
         try:
-            _kind, segments = structure_segments(self.result, st, tag)
+            _kind, segments = structure_segments(self.solve_result, st, tag)
         except Exception as exc:
             for plot in self.plots:
                 plot.set_data([], [])
             self.status.setText(str(exc))
             return
-        s, umag, ux, uy = segment_end_displacements(self.result, st, segments)
+        s, umag, ux, uy = segment_end_displacements(self.solve_result, st, segments)
         for plot, y, name in zip(self.plots, (umag, ux, uy), ("|u|", "ux", "uy")):
             plot.set_data(s, y, name, "m")
         finite = np.isfinite(umag)

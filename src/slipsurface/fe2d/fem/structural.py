@@ -58,10 +58,25 @@ class BeamGroup:
         if np.any(L <= 0):
             raise ValueError(f"beam '{self.tag}': zero-length element")
         self.L, self.c, self.s = L, d[:, 0] / L, d[:, 1] / L
+        ne = L.size
+        T = np.zeros((ne, 6, 6))
+        for o in (0, 3):
+            T[:, o, o] = self.c
+            T[:, o, o + 1] = self.s
+            T[:, o + 1, o] = -self.s
+            T[:, o + 1, o + 1] = self.c
+            T[:, o + 2, o + 2] = 1.0
+        self.T = T
+        self.update_spec(spec)
+
+    def update_spec(self, spec: LinerSpec) -> None:
+        """Rebuild local and global elastic stiffness matrices for updated section properties."""
+        self.spec = spec
+        L = self.L
+        ne = L.size
         Ep = spec.E / (1.0 - spec.nu**2)
         G = spec.E / (2.0 * (1.0 + spec.nu))
         EA, EI, GA = Ep * spec.A, Ep * spec.I, G * spec.As
-        ne = L.size
         Kl = np.zeros((ne, 6, 6))
         ka = EA / L
         for i, j, v in ((0, 0, 1), (0, 3, -1), (3, 0, -1), (3, 3, 1)):
@@ -86,16 +101,8 @@ class BeamGroup:
         for a in range(4):
             for b in range(4):
                 Kl[:, idx[a], idx[b]] += kbs[:, a, b]
-        T = np.zeros((ne, 6, 6))
-        for o in (0, 3):
-            T[:, o, o] = self.c
-            T[:, o, o + 1] = self.s
-            T[:, o + 1, o] = -self.s
-            T[:, o + 1, o + 1] = self.c
-            T[:, o + 2, o + 2] = 1.0
-        self.T = T
         self.Kl = Kl
-        self.Kg = np.einsum("eji,ejk,ekl->eil", T, Kl, T)  # T^T K T
+        self.Kg = np.einsum("eji,ejk,ekl->eil", self.T, Kl, self.T)  # T^T K T
 
     @property
     def ne(self) -> int:

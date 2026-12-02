@@ -132,7 +132,7 @@ def mesh_problem_centers(mesh: Mesh, *, batch_size: int = 2048):
     if not areas:
         return {"invalid": [], "tiny": []}
     median = float(np.median(np.asarray(areas)))
-    output = {"invalid": [], "tiny": []}
+    output: dict[str, list[tuple[str, int, tuple[float, ...]]]] = {"invalid": [], "tiny": []}
     for block, centres, signed in blocks:
         bad = (~np.isfinite(signed)) | (signed <= 0)
         tiny = np.isfinite(signed) & (np.abs(signed) < 0.01 * median)

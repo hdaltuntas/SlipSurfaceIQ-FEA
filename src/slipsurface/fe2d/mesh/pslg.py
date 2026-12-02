@@ -16,6 +16,7 @@ that contains it. Explicit seeds (:meth:`Domain.add_seed`) override this.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -97,7 +98,7 @@ class Domain:
         *,
         hole: bool = False,
         name: str | None = None,
-        edge_names: list[str | None] | None = None,
+        edge_names: Sequence[str | None] | None = None,
         max_area: float | None = None,
         h: float | None = None,
     ) -> Domain:

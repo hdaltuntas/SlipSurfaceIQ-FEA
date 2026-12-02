@@ -1167,7 +1167,7 @@ class StaticSolver:
             )
             spec = base.at_shotcrete_capacity(percentage)
             if (group.spec.A, group.spec.I) != (spec.A, spec.I):
-                group.__init__(group.block, self.mesh.coords, spec, self.model.analysis)
+                group.update_spec(spec)
                 changed = True
         if changed:
             self._sys_cache.clear()

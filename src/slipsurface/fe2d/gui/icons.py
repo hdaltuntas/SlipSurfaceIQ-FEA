@@ -22,10 +22,10 @@ GREY = QColor("#8a95a3")
 BROWN = QColor("#a5753c")
 
 
-def _pen(c=INK, w=4.0, style=Qt.SolidLine):
+def _pen(c=INK, w=4.0, style=Qt.PenStyle.SolidLine):
     p = QPen(c, w, style)
-    p.setCapStyle(Qt.RoundCap)
-    p.setJoinStyle(Qt.RoundJoin)
+    p.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
     return p
 
 
@@ -45,7 +45,7 @@ def _magnifier(p: QPainter, sign: str | None = None, rect=False):
     if sign == "+":
         p.drawLine(QPointF(26, 18), QPointF(26, 34))
     if rect:
-        p.setPen(_pen(BLUE, 3, Qt.DashLine))
+        p.setPen(_pen(BLUE, 3, Qt.PenStyle.DashLine))
         p.drawRect(QRectF(17, 19, 18, 14))
 
 
@@ -83,10 +83,10 @@ def _draw(name: str, p: QPainter) -> None:
         path = QPainterPath(QPointF(50, 50))
         path.cubicTo(QPointF(54, 26), QPointF(36, 18), QPointF(18, 22))
         p.setPen(_pen(BLUE, 6))
-        p.setBrush(Qt.NoBrush)
+        p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
         p.setBrush(BLUE)
-        p.setPen(Qt.NoPen)
+        p.setPen(Qt.PenStyle.NoPen)
         p.drawPolygon(_poly((8, 22), (24, 10), (24, 34)))
         p.restore()
     elif name == "settings":
@@ -118,7 +118,7 @@ def _draw(name: str, p: QPainter) -> None:
         p.setPen(_pen(INK, 3))
         p.setBrush(QColor("#d8dde4"))
         p.drawRoundedRect(QRectF(6, 10, 52, 44), 6, 6)
-        p.setPen(Qt.NoPen)
+        p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(GREEN)
         p.drawPolygon(_poly((24, 20), (46, 32), (24, 44)))
     elif name == "interpret":
@@ -128,7 +128,7 @@ def _draw(name: str, p: QPainter) -> None:
         path = QPainterPath(QPointF(20, 40))
         path.quadTo(QPointF(34, 54), QPointF(48, 24))
         p.setPen(_pen(RED, 3.5))
-        p.setBrush(Qt.NoBrush)
+        p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
         p.setPen(_pen(GREEN, 2))
         p.drawLine(QPointF(30, 6), QPointF(20, 40))
@@ -181,7 +181,7 @@ def _draw(name: str, p: QPainter) -> None:
             _vertex(p, x, y)
     elif name == "material_boundary":
         p.setPen(_pen(GREY, 2.5))
-        p.setBrush(Qt.NoBrush)
+        p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRect(QRectF(6, 10, 52, 44))
         pts = [(6, 38), (24, 32), (40, 36), (58, 28)]
         p.setPen(_pen(ORANGE, 4))
@@ -192,7 +192,7 @@ def _draw(name: str, p: QPainter) -> None:
         p.setPen(_pen(BLUE, 4))
         p.drawPolyline(_poly((4, 40), (22, 40), (40, 30), (60, 30)))
         p.setBrush(BLUE)
-        p.setPen(Qt.NoPen)
+        p.setPen(Qt.PenStyle.NoPen)
         p.drawPolygon(_poly((40, 14), (52, 14), (46, 24)))
         p.setPen(_pen(BLUE, 2))
         p.drawLine(QPointF(38, 50), QPointF(54, 50))
@@ -223,9 +223,9 @@ def _draw(name: str, p: QPainter) -> None:
             p.drawLine(QPointF(6, y), QPointF(58, y))
         p.drawLine(QPointF(32, 8), QPointF(32, 56))
         p.setPen(_pen(BLUE, 2.5))
-        p.setFont(QFont("Source Sans 3", 9, QFont.Bold))
-        p.drawText(QRectF(6, 8, 26, 12), Qt.AlignCenter, "x")
-        p.drawText(QRectF(32, 8, 26, 12), Qt.AlignCenter, "y")
+        p.setFont(QFont("Source Sans 3", 9, QFont.Weight.Bold))
+        p.drawText(QRectF(6, 8, 26, 12), Qt.AlignmentFlag.AlignCenter, "x")
+        p.drawText(QRectF(32, 8, 26, 12), Qt.AlignmentFlag.AlignCenter, "y")
     elif name == "surface_options":
         p.setPen(_pen(INK, 2.5))
         p.setBrush(YELLOW)
@@ -233,7 +233,7 @@ def _draw(name: str, p: QPainter) -> None:
         path = QPainterPath(QPointF(18, 42))
         path.quadTo(QPointF(34, 60), QPointF(48, 24))
         p.setPen(_pen(RED, 4))
-        p.setBrush(Qt.NoBrush)
+        p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
         p.setPen(_pen(INK, 2))
         p.setBrush(GREY)
@@ -241,7 +241,7 @@ def _draw(name: str, p: QPainter) -> None:
     elif name == "slope_limits":
         p.setPen(_pen(INK, 3))
         p.drawPolyline(_poly((4, 44), (22, 44), (40, 26), (60, 26)))
-        p.setPen(Qt.NoPen)
+        p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(BLUE)
         p.drawPolygon(_poly((10, 26), (10, 40), (20, 33)))
         p.drawPolygon(_poly((54, 8), (54, 22), (44, 15)))
@@ -250,7 +250,7 @@ def _draw(name: str, p: QPainter) -> None:
         p.setBrush(QColor(240, 200, 0, 140))
         p.drawPolygon(_poly((4, 58), (4, 40), (22, 40), (40, 22), (60, 22), (60, 58)))
         p.setPen(_pen(RED, 3.5))
-        p.setBrush(Qt.NoBrush)
+        p.setBrush(Qt.BrushStyle.NoBrush)
         pts = [(16, 40), (26, 50), (40, 46), (50, 22)]
         p.drawPolyline(_poly(*pts))
         for x, y in pts:
@@ -262,7 +262,7 @@ def _draw(name: str, p: QPainter) -> None:
         p.setPen(_pen(BLUE, 6))
         p.drawLine(QPointF(32, 28), QPointF(32, 46))
         p.setBrush(BLUE)
-        p.setPen(Qt.NoPen)
+        p.setPen(Qt.PenStyle.NoPen)
         p.drawEllipse(QPointF(32, 18), 4, 4)
     elif name == "export":
         p.setPen(_pen(INK, 2.5))
@@ -277,14 +277,14 @@ def _draw(name: str, p: QPainter) -> None:
         p.setBrush(YELLOW)
         p.drawPolygon(_poly((14, 10), (34, 10), (34, 54), (14, 46)))
         p.setPen(_pen(BLUE, 4))
-        p.setFont(QFont("Source Sans 3", 20, QFont.Bold))
-        p.drawText(QRectF(34, 14, 28, 36), Qt.AlignCenter, "?")
+        p.setFont(QFont("Source Sans 3", 20, QFont.Weight.Bold))
+        p.drawText(QRectF(34, 14, 28, 36), Qt.AlignmentFlag.AlignCenter, "?")
     elif name == "global_min":
         p.setPen(_pen(GREEN, 3))
         p.setBrush(QColor("white"))
         p.drawRect(QRectF(4, 16, 56, 32))
-        p.setFont(QFont("Source Sans 3", 15, QFont.Bold))
-        p.drawText(QRectF(4, 16, 56, 32), Qt.AlignCenter, "FS")
+        p.setFont(QFont("Source Sans 3", 15, QFont.Weight.Bold))
+        p.drawText(QRectF(4, 16, 56, 32), Qt.AlignmentFlag.AlignCenter, "FS")
     elif name == "all_surfaces":
         p.setPen(_pen(INK, 2.5))
         p.setBrush(YELLOW)
@@ -293,7 +293,7 @@ def _draw(name: str, p: QPainter) -> None:
             path = QPainterPath(QPointF(16 + i * 2, 40))
             path.quadTo(QPointF(34, 58 - i * 4), QPointF(48 + i * 3, 22))
             p.setPen(_pen(c, 2.5))
-            p.setBrush(Qt.NoBrush)
+            p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawPath(path)
     elif name == "legend":
         for i, c in enumerate([YELLOW, GREEN, ORANGE]):
@@ -316,7 +316,7 @@ def _draw(name: str, p: QPainter) -> None:
         for x in (10, 22, 34, 46, 56):
             p.drawLine(QPointF(x, 10), QPointF(x, 40))
             p.setBrush(RED)
-            p.setPen(Qt.NoPen)
+            p.setPen(Qt.PenStyle.NoPen)
             p.drawPolygon(_poly((x - 4, 34), (x + 4, 34), (x, 42)))
             p.setPen(_pen(RED, 3))
     elif name == "load_line":
@@ -326,7 +326,7 @@ def _draw(name: str, p: QPainter) -> None:
         p.setPen(_pen(RED, 5))
         p.drawLine(QPointF(32, 4), QPointF(32, 34))
         p.setBrush(RED)
-        p.setPen(Qt.NoPen)
+        p.setPen(Qt.PenStyle.NoPen)
         p.drawPolygon(_poly((22, 30), (42, 30), (32, 44)))
     elif name in ("support", "support_props"):
         p.setPen(_pen(INK, 2.5))
@@ -347,7 +347,7 @@ def _draw(name: str, p: QPainter) -> None:
         p.setBrush(YELLOW)
         p.drawRect(QRectF(4, 44, 56, 16))
         p.setPen(_pen(RED, 3))
-        p.setBrush(Qt.NoBrush)
+        p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPolyline(
             _poly((4, 26), (12, 14), (20, 36), (28, 10), (36, 38), (44, 16), (52, 30), (60, 22))
         )
@@ -357,7 +357,7 @@ def _draw(name: str, p: QPainter) -> None:
         p.drawPolygon(_poly((4, 60), (4, 44), (20, 44), (36, 14), (60, 14), (60, 60)))
         p.setPen(_pen(BROWN, 3))
         p.drawPolyline(_poly((46, 14), (42, 20), (48, 26), (43, 32), (47, 38)))
-        p.setPen(_pen(BROWN, 2.5, Qt.DashLine))
+        p.setPen(_pen(BROWN, 2.5, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(38, 38), QPointF(60, 38))
     elif name in ("bolt", "bolt_pattern"):
         p.setPen(_pen(INK, 2.5))
@@ -372,7 +372,7 @@ def _draw(name: str, p: QPainter) -> None:
             p.drawLine(QPointF(hx - 3, hy - 5), QPointF(hx + 3, hy + 5))
         if name == "bolt":
             p.setPen(_pen(RED, 2.5))
-            p.setBrush(Qt.NoBrush)
+            p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawArc(QRectF(22, 16, 30, 16), -16 * 15, 16 * 15)
             p.drawLine(QPointF(30, 24), QPointF(54, 24))
     elif name in ("facing", "facing_props"):
@@ -381,7 +381,7 @@ def _draw(name: str, p: QPainter) -> None:
         p.drawPolygon(_poly((4, 60), (4, 48), (18, 48), (40, 12), (60, 12), (60, 60)))
         p.setPen(_pen(QColor("#7f8c8d"), 7))
         p.drawLine(QPointF(18, 48), QPointF(40, 12))
-        p.setPen(_pen(INK, 1.5, Qt.DashLine))
+        p.setPen(_pen(INK, 1.5, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(14, 46), QPointF(36, 10))
         if name == "facing_props":
             p.setPen(_pen(INK, 2))
@@ -394,7 +394,7 @@ def _draw(name: str, p: QPainter) -> None:
         f.setBold(True)
         p.setFont(f)
         p.setPen(RED)
-        p.drawText(QRectF(0, 4, 64, 56), Qt.AlignCenter, "A")
+        p.drawText(QRectF(0, 4, 64, 56), Qt.AlignmentFlag.AlignCenter, "A")
         p.setPen(_pen(INK, 2.5))
         p.drawLine(QPointF(10, 58), QPointF(54, 58))
     elif name == "annot_line":
@@ -404,7 +404,7 @@ def _draw(name: str, p: QPainter) -> None:
         p.setPen(_pen(RED, 4))
         p.drawLine(QPointF(8, 54), QPointF(50, 14))
         p.setBrush(RED)
-        p.setPen(Qt.NoPen)
+        p.setPen(Qt.PenStyle.NoPen)
         p.drawPolygon(_poly((56, 8), (38, 14), (50, 26)))
     elif name == "annot_rect":
         p.setPen(_pen(RED, 4))
@@ -422,7 +422,7 @@ def _draw(name: str, p: QPainter) -> None:
         p.setPen(_pen(GREY, 2.5))
         for y in (24, 31, 38):
             p.drawLine(QPointF(18, y), QPointF(48, y))
-        p.setPen(Qt.NoPen)
+        p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(RED)
         p.drawRect(QRectF(6, 42, 40, 16))
         f = QFont("Sans")
@@ -430,7 +430,7 @@ def _draw(name: str, p: QPainter) -> None:
         f.setBold(True)
         p.setFont(f)
         p.setPen(QColor("white"))
-        p.drawText(QRectF(6, 42, 40, 16), Qt.AlignCenter, "PDF")
+        p.drawText(QRectF(6, 42, 40, 16), Qt.AlignmentFlag.AlignCenter, "PDF")
     elif name == "cad_polygon":
         p.setPen(_pen(BLUE, 3.5))
         p.setBrush(QColor(47, 111, 214, 60))
@@ -448,7 +448,7 @@ def _draw(name: str, p: QPainter) -> None:
         p.setPen(_pen(GREY, 3))
         p.setBrush(QColor(165, 117, 60, 70))
         p.drawRect(QRectF(6, 10, 52, 44))
-        p.setPen(_pen(ORANGE, 4, Qt.DashLine))
+        p.setPen(_pen(ORANGE, 4, Qt.PenStyle.DashLine))
         p.drawPolyline(_poly((6, 30), (24, 30), (24, 54)))
         _vertex(p, 24, 30, ORANGE)
     elif name == "cad_hole":
@@ -489,7 +489,7 @@ def _draw(name: str, p: QPainter) -> None:
         p.setPen(_pen(BROWN, 4.5))
         p.setBrush(QColor("white"))
         p.drawPath(path)
-        p.setPen(_pen(ORANGE, 2, Qt.DashLine))
+        p.setPen(_pen(ORANGE, 2, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(14, 34), QPointF(50, 34))
         p.drawLine(QPointF(14, 46), QPointF(50, 46))
     elif name == "cad_liner":
@@ -527,9 +527,9 @@ def _draw(name: str, p: QPainter) -> None:
             else [QColor(47, 111, 214, 70)] * 8
         )
         p.setPen(_pen(INK, 2.2))
-        for (a, b, c), fill in zip(tris, fills):
+        for (i0, i1, i2), fill in zip(tris, fills):
             p.setBrush(fill)
-            p.drawPolygon(_poly(nodes[a], nodes[b], nodes[c]))
+            p.drawPolygon(_poly(nodes[i0], nodes[i1], nodes[i2]))
         if name == "mesh":
             p.setPen(_pen(GREEN, 5))
             p.drawLine(QPointF(44, 8), QPointF(58, 8))
@@ -548,10 +548,10 @@ def icon(name: str) -> QIcon:
     ic = QIcon()
     for size in (16, 24, 32, 48):
         pm = QPixmap(size, size)
-        pm.fill(Qt.transparent)
+        pm.fill(Qt.GlobalColor.transparent)
         p = QPainter(pm)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setRenderHint(QPainter.TextAntialiasing)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         p.scale(size / 64.0, size / 64.0)
         _draw(name, p)
         p.end()

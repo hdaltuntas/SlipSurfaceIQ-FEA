@@ -72,4 +72,6 @@ def test_stage_pressure_from_picked_edge_preserves_tangential_component(qt_app, 
         assert len(matching) == 1
         assert (matching[0].qn, matching[0].qt) == (120.0, 12.0)
     finally:
+        window.cad.saved_drawing = window.cad.current_drawing()
+        window.dirty = False
         window.close()

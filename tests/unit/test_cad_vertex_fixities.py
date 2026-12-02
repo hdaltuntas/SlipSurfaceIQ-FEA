@@ -103,6 +103,8 @@ def test_moving_restrained_vertex_preserves_its_restraint(qt_app):
         cad.undo()
         assert cad.document.point_fixities[0]["x"] == 0.0
     finally:
+        window.cad.saved_drawing = window.cad.current_drawing()
+        window.dirty = False
         window.close()
 
 
@@ -121,4 +123,6 @@ def test_starting_draw_tool_disables_fixity_pick(qt_app):
         assert not cad.canvas.fixity_pick_enabled
         cad.cancel_drawing()
     finally:
+        window.cad.saved_drawing = window.cad.current_drawing()
+        window.dirty = False
         window.close()

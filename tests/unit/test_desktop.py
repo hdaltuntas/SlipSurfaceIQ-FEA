@@ -292,3 +292,21 @@ def test_rs2_staged_excavation_workflow_split_and_interactive_assign(application
     dialog.close()
     window.dirty = False
     window.close()
+
+
+def test_on_progress_handles_none_residual(application):
+    window = MainWindow()
+    try:
+        window._open_analysis_progress()
+        window.on_progress(api.SolveProgress("initial", 0, 2, 0.0, 0, None, False, False))
+        window.on_progress(api.SolveProgress("initial", 0, 2, 1.0, 0, None, True, True))
+        window.on_progress(api.SolveProgress("stage1", 1, 2, 1.0, 2, 1.5e-6, True, False))
+        log_text = window.analysis_log.toPlainText()
+        assert "residual - | iterating" in log_text
+        assert "residual - | completed" in log_text
+        assert "residual 1.5e-06 | accepted" in log_text
+    finally:
+        if getattr(window, "analysis_dialog", None) is not None:
+            window.analysis_dialog.close()
+        window.dirty = False
+        window.close()

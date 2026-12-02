@@ -33,11 +33,11 @@ def interface_adjacency(blocks, groups) -> dict[str, tuple[NDArray, NDArray, NDA
     if not any(isinstance(g, _INTERFACES) for g in groups):
         return {}
     owner = edge_owner_map(blocks)
-    out = {}
+    out: dict[str, tuple[NDArray, NDArray, NDArray, NDArray]] = {}
     for g in groups:
         if not isinstance(g, _INTERFACES):
             continue
-        res = []
+        pairs: list[tuple[NDArray, NDArray]] = []
         for face in (g.f1, g.f2):
             bi = np.full(g.ne, -1)
             ei = np.full(g.ne, -1)
@@ -45,8 +45,9 @@ def interface_adjacency(blocks, groups) -> dict[str, tuple[NDArray, NDArray, NDA
                 hit = owner.get((min(p, q), max(p, q)))
                 if hit is not None:
                     bi[k], ei[k] = hit
-            res += [bi, ei]
-        out[g.tag] = tuple(res)
+            pairs.append((bi, ei))
+        (b1, e1), (b2, e2) = pairs
+        out[g.tag] = (b1, e1, b2, e2)
     return out
 
 
