@@ -14,13 +14,19 @@ from slipsurface.fe2d.core.errors import ModelError
 from slipsurface.fe2d.io import (
     ResultsFile,
     load_model,
-    load_project as io_load_project,
     model_to_dict,
-    open_project_results as io_open_project_results,
     read_results,
     save_model,
-    save_project as io_save_project,
     write_results,
+)
+from slipsurface.fe2d.io import (
+    load_project as io_load_project,
+)
+from slipsurface.fe2d.io import (
+    open_project_results as io_open_project_results,
+)
+from slipsurface.fe2d.io import (
+    save_project as io_save_project,
 )
 from slipsurface.fe2d.io.vtk_export import write_vtu
 from slipsurface.fe2d.mesh import Domain, rectangle, unstructured_mesh

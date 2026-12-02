@@ -297,7 +297,9 @@ def _split_pass(
     seg_h: NDArray[np.float64],
     names: list[frozenset[str]],
     tol: float,
-) -> tuple[NDArray, NDArray, NDArray, NDArray, list[frozenset[str]], NDArray[np.int64] | None, bool]:
+) -> tuple[
+    NDArray, NDArray, NDArray, NDArray, list[frozenset[str]], NDArray[np.int64] | None, bool
+]:
     """Split segments at crossings and at vertices lying on them (one pass)."""
     A, B = verts[segs[:, 0]], verts[segs[:, 1]]
     D = B - A
