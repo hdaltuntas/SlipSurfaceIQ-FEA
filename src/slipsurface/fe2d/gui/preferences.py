@@ -38,6 +38,8 @@ def apply_theme() -> None:
     from .theme import apply_light_theme
 
     app = QApplication.instance()
+    if not isinstance(app, QApplication):
+        return
     if app.property("slipsurface_light_theme"):
         return
     app.setStyle("Fusion")

@@ -31,6 +31,8 @@ def interface_spec_from_fields(name, law, fields: Mapping, *, original=None):
         raw = fields.get(key)
         if isinstance(raw, bool):
             raise ValueError(f"{key} must be a finite number, not a boolean.")
+        if raw is None:
+            raise ValueError(f"{key} must be a finite number.")
         try:
             value = float(raw)
         except (TypeError, ValueError, OverflowError) as exc:

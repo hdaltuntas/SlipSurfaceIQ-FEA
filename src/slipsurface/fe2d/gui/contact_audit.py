@@ -31,7 +31,7 @@ from ..post.contact_audit_report import audit_rows, audit_summary, prepare_conta
 from ..post.contact_audit_snapshot import DEFAULT_ARRAY_LIMIT, acquire_contact_audit_snapshot
 from ..post.contact_resultants import moment_origin
 
-_PENDING = set()
+_PENDING: set[QThread] = set()
 _SHUTDOWN_CONNECTED = False
 _COPY_BUDGET = ContactAuditCopyBudget()
 

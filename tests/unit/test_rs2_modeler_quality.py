@@ -54,6 +54,8 @@ def test_model_explorer_selects_and_hides_a_region(qt_app):
         entity.setCheckState(0, Qt.CheckState.Checked)
         assert "Ground" not in window.cad.canvas.hidden_entities
     finally:
+        window.cad.saved_drawing = window.cad.current_drawing()
+        window.dirty = False
         window.close()
 
 

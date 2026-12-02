@@ -63,7 +63,7 @@ class WorkflowBar(QWidget):
     def paintEvent(self, ev) -> None:
         self._layout()
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setFont(self._font)
         for i, r in enumerate(self._rects):
             path = QPainterPath()
@@ -87,7 +87,11 @@ class WorkflowBar(QWidget):
             p.setBrush(fill)
             p.drawPath(path)
             p.setPen(text)
-            p.drawText(r.adjusted(ARROW if i else 4, 0, -ARROW, 0), Qt.AlignCenter, self.label(i))
+            p.drawText(
+                r.adjusted(ARROW if i else 4, 0, -ARROW, 0),
+                Qt.AlignmentFlag.AlignCenter,
+                self.label(i),
+            )
         p.end()
 
     def _index_at(self, pos) -> int:

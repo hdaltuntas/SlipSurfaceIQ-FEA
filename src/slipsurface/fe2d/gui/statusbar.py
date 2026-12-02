@@ -44,7 +44,7 @@ class CadStatusBar(QStatusBar):
                 self.toggles[name.lower()] = b
                 if shortcuts:
                     sc = QShortcut(QKeySequence(key), parent or self)
-                    sc.setContext(Qt.WindowShortcut)
+                    sc.setContext(Qt.ShortcutContext.WindowShortcut)
                     sc.activated.connect(b.toggle)
 
     def add_fit_button(self, action) -> None:
@@ -94,5 +94,5 @@ class CadStatusBar(QStatusBar):
     def show_coords(self, x: float, y: float) -> None:
         self.coords.setText(f"x: {x:10.3f}   y: {y:10.3f}")
 
-    def showMessage(self, text: str, timeout: int = 0) -> None:  # noqa: N802 (Qt API)
-        super().showMessage(text, timeout)
+    def showMessage(self, text: str, timeout: int | None = 0) -> None:  # noqa: N802 (Qt API)
+        super().showMessage(text, 0 if timeout is None else timeout)

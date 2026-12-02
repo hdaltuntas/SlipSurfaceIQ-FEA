@@ -81,11 +81,11 @@ def rs2_introduction_model(h_min: float = 0.25, h_max: float = 0.85) -> api.Mode
         ),
         initial=api.InitialStress("k0_field", k0=0.5, surface_y=4.0),
         stages=[
-            api.Stage("Excavate Tunnel", active_regions={1, 3}),
-            api.Stage("Excavate Trench", active_regions={1}),
+            api.Stage("Excavate Tunnel", active_regions=frozenset({1, 3})),
+            api.Stage("Excavate Trench", active_regions=frozenset({1})),
             api.Stage(
                 "Surface Load",
-                active_regions={1},
+                active_regions=frozenset({1}),
                 loads=(api.EdgeLoad("surface_load", qn=200.0),),
             ),
         ],
@@ -307,7 +307,7 @@ def rs2_b5_embedded_bond_model() -> api.Model:
         stages=[
             api.Stage(
                 "Bonded-tail pull",
-                active_structures={"tieback"},
+                active_structures=frozenset({"tieback"}),
                 displacements=(api.Displacement("tieback:slip_start", ux=-0.002),),
             )
         ],

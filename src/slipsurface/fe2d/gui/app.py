@@ -1662,13 +1662,14 @@ class MainWindow(QMainWindow):
 
     @Slot(object)
     def on_progress(self, event):
+        res_text = f"{event.residual:.3g}" if event.residual is not None else "-"
         if event.completed:
             self.progress.setValue(round(100 * (event.stage_index + 1) / event.stage_count))
             self.log.appendPlainText(f"{event.stage} · completed · λ={event.lam:.6g}")
         elif event.accepted:
             self.log.appendPlainText(
                 f"{event.stage} · λ={event.lam:.6g} · "
-                f"{event.iteration} iterations · R={event.residual:.3g}"
+                f"{event.iteration} iterations · R={res_text}"
             )
         self.statusBar().showMessage(
             f"{event.stage} · λ={event.lam:.5g} · iteration {event.iteration}"
@@ -1684,7 +1685,7 @@ class MainWindow(QMainWindow):
             )
             self.analysis_log.appendPlainText(
                 f"{event.stage} | λ={event.lam:.6g} | iteration {event.iteration} | "
-                f"residual {event.residual:.3g} | "
+                f"residual {res_text} | "
                 + ("completed" if event.completed else
                    "accepted" if event.accepted else "iterating")
             )
