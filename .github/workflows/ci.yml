@@ -23,10 +23,10 @@ jobs:
       - run: ruff check src tests
       - run: pytest -m "not benchmark" -rf --durations=10 --junitxml=test-results.xml
       - name: Verification report
-        if: always()
+        if: always() && hashFiles('test-results.xml') != ''
         run: python scripts/verification_report.py test-results.xml verification-report.md
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && hashFiles('test-results.xml') != ''
         with:
           name: tests-${{ matrix.os }}-${{ matrix.python }}
           path: |

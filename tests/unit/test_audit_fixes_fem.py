@@ -143,7 +143,7 @@ def test_seepage_single_impermeable_interface_is_symmetric_and_orientation_indep
 
 # ------------------------------------------------------------------ Bug #3
 def test_excavating_one_side_of_submerged_interface_applies_exposed_hydrostatic_pressure():
-    """Excavating one side deactivates the interface; the remaining submerged face must get water pressure."""
+    """Excavating one side exposes the remaining submerged face to water pressure."""
     mesh = _split_vertical_mesh(lx=4.0, ly=2.0, nx=4, ny=2, x_cut=2.0, etype=api.ElemType.T6)
     mesh = insert_interface(mesh, "cut", "joint", side="right")
     water = WaterCondition.piezo([[0.0, 3.0], [4.0, 3.0]])
@@ -166,7 +166,7 @@ def test_excavating_one_side_of_submerged_interface_applies_exposed_hydrostatic_
         stages=[
             # Stage 1: both blocks active, interface inactive (tied internal cut)
             Stage("both_tied", active_regions=frozenset({1, 2}), active_structures=(), water=water),
-            # Stage 2: excavate right block -> interface deactivated, x=2 face now exposed underwater
+            # Stage 2: excavate right block; the x=2 face is now exposed underwater.
             Stage(
                 "excavate_right",
                 active_regions=frozenset({1}),
@@ -438,7 +438,7 @@ def test_drucker_prager_zero_strength_cylinder_does_not_raise_runtime_error():
 
 
 def test_shotcrete_ei_only_liner_applies_first_stage_maturity():
-    """_set_stage_shotcrete_sections must trigger when shotcrete_EI > 0 even if shotcrete_EA == 0."""
+    """Apply maturity when shotcrete_EI > 0, even if shotcrete_EA == 0."""
     mesh = rectangle(2.0, 1.0, 2, 1, etype=api.ElemType.Q4)
     mesh = add_beams(mesh, "top", "liner")
     liner = LinerSpec(
