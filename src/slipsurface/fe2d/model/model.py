@@ -33,9 +33,10 @@ class Model:
     bonds: dict[str, BondSlipSpec] = field(default_factory=dict)
 
     def structure_tags(self) -> dict[str, str]:
-        """Structural block tag -> kind ("beam" | "bar" | "interface")."""
+        """Structural block tag -> kind ("beam" | "bar" | "interface" | "bond" | "tendon")."""
         kinds = {ElemType.BEAM2: "beam", ElemType.BAR2: "bar", ElemType.IFACE4: "interface",
-                 ElemType.IFACE6: "interface", ElemType.BOND4: "bond"}  # fmt: skip
+                 ElemType.IFACE6: "interface", ElemType.BOND4: "bond",
+                 ElemType.TENDON3: "tendon"}  # fmt: skip
         return {b.tag: kinds[b.etype] for b in self.mesh.blocks if b.etype in kinds}
 
     def validate(self) -> None:
@@ -77,6 +78,7 @@ class Model:
             "bar": set(self.bolts),
             "interface": set(self.interfaces),
             "bond": set(self.bonds) & set(self.bolts),
+            "tendon": set(self.bolts),
         }
         tags = self.structure_tags()
         for tag, kind in tags.items():
@@ -88,6 +90,32 @@ class Model:
                 raise ModelError(f"{kind} block '{tag}' has no property set of that name")
         if tags and self.analysis is Analysis.AXISYMMETRIC and "beam" in tags.values():
             raise ModelError("beam (liner) elements are not available in axisymmetry yet")
+        if tags and self.analysis is not Analysis.PLANE_STRAIN and "tendon" in tags.values():
+            raise ModelError("unbonded tendon connectors currently support plane strain only")
+        bond_slip_owner: dict[int, str] = {}
+        for blk in self.mesh.blocks:
+            if blk.etype is ElemType.BOND4:
+                for node in np.unique(blk.conn[:, 2:]).tolist():
+                    bond_slip_owner[int(node)] = blk.tag
+        tendon_bonds: dict[str, set[str]] = {}
+        for blk in self.mesh.blocks:
+            if blk.etype is ElemType.TENDON3:
+                owners: set[str] = set()
+                for slip_node in blk.conn[:, 2].tolist():
+                    owner = bond_slip_owner.get(int(slip_node))
+                    if owner is None:
+                        raise ModelError(
+                            f"tendon block '{blk.tag}' references slip node {int(slip_node)} "
+                            "not owned by any BOND4 block"
+                        )
+                    owners.add(owner)
+                tendon_bonds[blk.tag] = owners
+                for owner in sorted(owners):
+                    if self.bolts[owner].pretension != 0.0:
+                        raise ModelError(
+                            f"bonded block '{owner}' coupled to unbonded tendon '{blk.tag}' "
+                            "must have pretension=0; apply pretension on the unbonded tendon"
+                        )
         contacts = {tag for tag, spec in self.interfaces.items()
                     if spec.law == "unilateral_normal"}
         if contacts:
@@ -108,6 +136,13 @@ class Model:
             unknown = set(st.active_structures) - set(tags)
             if unknown:
                 raise ModelError(f"stage '{st.name}': unknown structures {sorted(unknown)}")
+            for t_tag, owners in tendon_bonds.items():
+                if t_tag in st.active_structures and not owners <= set(st.active_structures):
+                    missing_bonds = sorted(owners - set(st.active_structures))
+                    raise ModelError(
+                        f"stage '{st.name}': unbonded tendon '{t_tag}' requires coupled "
+                        f"BOND4 block(s) {missing_bonds} to be active"
+                    )
             if st.active_regions is not None and not set(st.active_regions) <= all_regions:
                 raise ModelError(f"stage '{st.name}': unknown regions in active_regions")
             if st.water.mode == "seepage":
@@ -126,6 +161,15 @@ class Model:
             unknown = set(self.initial.active_structures) - set(tags)
             if unknown:
                 raise ModelError(f"initial stage: unknown structures {sorted(unknown)}")
+            for t_tag, owners in tendon_bonds.items():
+                if t_tag in self.initial.active_structures and not (
+                    owners <= set(self.initial.active_structures)
+                ):
+                    missing_bonds = sorted(owners - set(self.initial.active_structures))
+                    raise ModelError(
+                        f"initial stage: unbonded tendon '{t_tag}' requires coupled "
+                        f"BOND4 block(s) {missing_bonds} to be active"
+                    )
         if (self.initial.active_regions is not None
                 and not self.initial.active_regions <= all_regions):
             raise ModelError("initial stage: unknown active regions")

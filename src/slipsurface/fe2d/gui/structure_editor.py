@@ -183,7 +183,7 @@ class StructureDialog(EditorDialog):
         if tag is None:
             return
         kind = self.model.structure_tags()[tag]
-        if kind == "bond":
+        if kind in ("bond", "tendon"):
             self.error(ValueError(
                 "Embedded tieback bond-transfer elements are read-only in this editor."
             ))

@@ -237,6 +237,89 @@ def add_embedded_bonded_bar(
         mesh, [*mesh.blocks, block], coords=new_coords, node_sets=node_sets
     )
 
+
+def add_unbonded_tendon_connector(
+    mesh: Mesh,
+    head_node: int,
+    bonded_tag: str,
+    tag: str,
+    *,
+    bond_start_node: int | None = None,
+) -> Mesh:
+    """Connect a 2-D head node in series to the start of a BOND4 bonded tail.
+
+    Creates a ``TENDON3`` element ``[head_node, bond_host, bond_slip]`` representing
+    the unbonded free tendon length between the wall/head node and the start of the
+    embedded bonded zone. The free segment must be collinear with and oriented into
+    the first bonded segment so scalar slip ``s`` along the bonded axis matches the
+    tendon axis exactly without any transverse penalty spring.
+    """
+    _check_tag(mesh, tag)
+    if not 0 <= head_node < mesh.nn:
+        raise MeshError("tendon head node id must be inside the mesh")
+    for blk in mesh.blocks:
+        if blk.etype is ElemType.BOND4 and np.any(blk.conn[:, 2:] == head_node):
+            raise MeshError("tendon head node cannot be an internal scalar slip node")
+    bonded = mesh.block(bonded_tag)
+    if bonded.etype is not ElemType.BOND4 or bonded.ne < 1:
+        raise MeshError(f"block '{bonded_tag}' must be a non-empty BOND4 block")
+
+    bond_host = int(bonded.conn[0, 0])
+    bond_next = int(bonded.conn[0, 1])
+    bond_slip = int(bonded.conn[0, 2])
+    if bond_start_node is not None and int(bond_start_node) != bond_host:
+        raise MeshError(
+            f"bond_start_node {int(bond_start_node)} does not match start host node "
+            f"{bond_host} of BOND4 block '{bonded_tag}'"
+        )
+    if head_node == bond_host:
+        raise MeshError("tendon head and bond-start host nodes must differ")
+
+    d_free = mesh.coords[bond_host] - mesh.coords[head_node]
+    l_free = float(np.linalg.norm(d_free))
+    if l_free <= 0.0:
+        raise MeshError("unbonded tendon length must be positive")
+    d_bond = mesh.coords[bond_next] - mesh.coords[bond_host]
+    l_bond = float(np.linalg.norm(d_bond))
+    if l_bond <= 0.0:
+        raise MeshError(f"first segment of BOND4 block '{bonded_tag}' has zero length")
+    alignment = float(np.dot(d_free / l_free, d_bond / l_bond))
+    if alignment < 1.0 - 1e-6:
+        raise MeshError(
+            "unbonded tendon segment must be collinear with and directed into the first "
+            f"BOND4 segment of '{bonded_tag}' (cos(angle)={alignment:.6f})"
+        )
+
+    conn = np.array([[int(head_node), bond_host, bond_slip]], dtype=np.int64)
+    block = ElementBlock(ElemType.TENDON3, conn, np.zeros(1, dtype=np.int32), tag)
+    return _replace_blocks(mesh, [*mesh.blocks, block])
+
+
+def add_tieback_with_bond_slip(
+    mesh: Mesh,
+    head_node: int,
+    bond_start_node: int,
+    bonded_edge_set: str,
+    free_tag: str,
+    bonded_tag: str,
+) -> Mesh:
+    """Add a complete series tieback: unbonded TENDON3 free length + BOND4 bonded tail.
+
+    ``bonded_edge_set`` is oriented starting at ``bond_start_node`` and discretized as
+    ``BOND4`` under ``bonded_tag``; the unbonded length from ``head_node`` to
+    ``bond_start_node`` is added as ``TENDON3`` under ``free_tag``. Pretension belongs
+    on ``BoltSpec(free_tag, ...)`` while ``BoltSpec(bonded_tag, ...)`` starts
+    stress-free (``pretension=0``).
+    """
+    if free_tag == bonded_tag:
+        raise MeshError("free_tag and bonded_tag must be distinct")
+    mesh = add_embedded_bonded_bar(
+        mesh, bonded_edge_set, bonded_tag, start_node=bond_start_node
+    )
+    return add_unbonded_tendon_connector(
+        mesh, head_node, bonded_tag, free_tag, bond_start_node=bond_start_node
+    )
+
 def boundary_node_mask(mesh: Mesh) -> NDArray[np.bool_]:
     """Exterior node mask with existing paired interface faces identified."""
     from .topology import boundary_nodes

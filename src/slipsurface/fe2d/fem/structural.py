@@ -302,6 +302,86 @@ class BondedBarGroup:
         nodal = reported_u[self.block.conn[:, 2:], 0]
         return nodal @ self._SHAPE.T
 
+
+# ===================================================================== unbonded tendon
+class UnbondedTendonGroup:
+    """Unbonded free tendon / wall-head connector in series with a BOND4 bonded tail.
+
+    TENDON3 connectivity is ``[head, bond_host, bond_slip]``. ``head`` and
+    ``bond_host`` carry ordinary 2-D displacements; ``bond_slip`` carries the scalar
+    axial-slip DOF shared with the start of the BOND4 chain. Axial extension along the
+    tendon axis ``e`` is ``e . (u_bond_host - u_head) + s_bond_slip``.
+    """
+
+    kind = "tendon"
+    nd = 5
+
+    def __init__(
+        self, block: ElementBlock, coords: Arr, spec: BoltSpec, analysis: Analysis
+    ) -> None:
+        if block.etype is not ElemType.TENDON3:
+            raise ValueError("UnbondedTendonGroup requires TENDON3 connectivity")
+        if analysis is not Analysis.PLANE_STRAIN:
+            raise NotImplementedError("unbonded tendon connectors currently support plane strain")
+        self.block, self.tag, self.spec = block, block.tag, spec
+        head = block.conn[:, 0]
+        bond_host = block.conn[:, 1]
+        bond_slip = block.conn[:, 2]
+        if not np.allclose(coords[bond_host], coords[bond_slip], rtol=0.0, atol=1e-12):
+            raise ValueError(
+                f"tendon '{self.tag}': scalar slip node must coincide with bond-start host node"
+            )
+        d = coords[bond_host] - coords[head]
+        length = np.linalg.norm(d, axis=1)
+        if np.any(length <= 0):
+            raise ValueError(f"tendon '{self.tag}': zero-length element")
+        self.L = length
+        self.e = d / length[:, None]
+        self.scalar_nodes = np.unique(bond_slip)
+        spacing = spec.spacing_out_of_plane
+        self.k = spec.EA / spacing / length
+        self.Ny = spec.T_yield / spacing
+        self.N0 = spec.pretension / spacing
+        self.b = np.column_stack([
+            -self.e[:, 0], -self.e[:, 1], self.e[:, 0], self.e[:, 1], np.ones(self.ne),
+        ])
+
+    @property
+    def ne(self) -> int:
+        return self.block.ne
+
+    def edofs(self, node_dofs: NDArray[np.int64], ids: NDArray[np.int64]) -> NDArray[np.int64]:
+        ends = node_dofs[self.block.conn[ids, :2], :2].reshape(ids.size, 4)
+        slip = node_dofs[self.block.conn[ids, 2], 0]
+        out = np.column_stack([ends, slip])
+        if np.any(out < 0):
+            raise ValueError(f"tendon '{self.tag}': active element has missing DOFs")
+        return out
+
+    def zero_state(self) -> dict[str, Arr]:
+        return {"N": np.zeros(self.ne)}
+
+    def activate(self, state: dict[str, Arr], ids: NDArray[np.int64]) -> None:
+        state["N"][ids] = self.N0
+
+    def integrate(self, state: dict[str, Arr], ids: NDArray[np.int64], du_e: Arr, p: Arr | None):
+        b, k = self.b[ids], self.k[ids]
+        N = state["N"][ids] + k * np.einsum("ei,ei->e", b, du_e)
+        y = np.abs(N) > self.Ny
+        N = np.where(y, np.sign(N) * self.Ny, N)
+        kt = np.where(y, _SMALL * k, k)
+        f = N[:, None] * b
+        K = kt[:, None, None] * np.einsum("ei,ej->eij", b, b)
+        return {"N": N}, f, K, y.astype(np.uint8)[:, None]
+
+    def elastic_K(self, ids: NDArray[np.int64]) -> Arr:
+        b = self.b[ids]
+        return self.k[ids, None, None] * np.einsum("ei,ej->eij", b, b)
+
+    def body_force(self, ids: NDArray[np.int64]) -> Arr:
+        return np.zeros((ids.size, self.nd))
+
+
 # ========================================================================= interface
 @dataclass(frozen=True)
 class _IfaceRule:
@@ -488,4 +568,5 @@ class InterfaceGroup:
 
 
 GROUP_TYPES = {ElemType.BEAM2: BeamGroup, ElemType.BAR2: BarGroup,
+               ElemType.TENDON3: UnbondedTendonGroup,
                ElemType.IFACE4: InterfaceGroup, ElemType.IFACE6: InterfaceGroup}  # fmt: skip
