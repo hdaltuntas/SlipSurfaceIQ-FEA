@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -183,10 +183,18 @@ class InitialDialog(EditorDialog):
             initial = replace(
                 self.model.initial,
                 mode=mode,
-                k0=float(self.k0.text()) if self.k0.text().strip() else None,
-                surface_y=float(self.surface.text()) if self.surface.text().strip() else None,
+                k0=(
+                    float(self.k0.text())
+                    if mode == "k0_field" and self.k0.text().strip()
+                    else None
+                ),
+                surface_y=(
+                    float(self.surface.text())
+                    if mode == "k0_field" and self.surface.text().strip()
+                    else None
+                ),
                 field=tuple(float(w.text()) for w in self.stress) if mode == "field" else None,
-                gravity=self.gravity.isChecked(),
+                gravity=self.gravity.isChecked() if mode == "field" else False,
                 active_regions=parse_regions(self.regions.text()),
                 active_structures=None
                 if self.structures.text().strip() == "auto"
@@ -202,6 +210,8 @@ class InitialDialog(EditorDialog):
 
 
 class StageDialog(EditorDialog):
+    stages_changed = Signal()
+
     def __init__(self, model, parent=None):
         super().__init__("Stage manager (RS2-style excavation and support assignment)", parent)
         self.model = model
@@ -390,11 +400,28 @@ class StageDialog(EditorDialog):
         finally:
             self._panel_updating = False
 
+    def _read_table_for_panel(self):
+        try:
+            self.items = self.read_stages()
+            return True
+        except Exception as exc:
+            self.error(exc)
+            self._load_selected_stage_panel()
+            return False
+
+    def _update_validation_status(self):
+        try:
+            validate_edit(replace(self.model, stages=self.items))
+        except Exception as exc:
+            self.error(exc)
+        else:
+            self.status.clear()
+
     def _on_region_combo_changed(self, region: int, data):
         if self._panel_updating:
             return
         row = self.table.currentRow()
-        if row < 0 or not self.sync():
+        if row < 0 or not self._read_table_for_panel():
             return
         all_set = frozenset(self.all_regions)
         indices = range(row, len(self.items)) if self.propagate_check.isChecked() else (row,)
@@ -413,6 +440,7 @@ class StageDialog(EditorDialog):
             active_val = None if cur == all_set else frozenset(cur)
             self.items[i] = replace(st, active_regions=active_val, material_override=overrides)
         self.refresh(row)
+        self._update_validation_status()
 
     def excavate_selected_region(self):
         r_row = self.region_table.currentRow()
@@ -423,19 +451,22 @@ class StageDialog(EditorDialog):
 
     def restore_all_regions(self):
         row = self.table.currentRow()
-        if row < 0 or not self.sync():
+        if row < 0 or not self._read_table_for_panel():
             return
         indices = range(row, len(self.items)) if self.propagate_check.isChecked() else (row,)
         for i in indices:
             self.items[i] = replace(self.items[i], active_regions=None)
         self.refresh(row)
+        self._update_validation_status()
 
     def _on_structure_item_changed(self, item):
         if self._panel_updating or item.column() != 1:
             return
         row = self.table.currentRow()
         s_row = item.row()
-        if row < 0 or not (0 <= s_row < len(self.all_structures)) or not self.sync():
+        if row < 0 or not (0 <= s_row < len(self.all_structures)):
+            return
+        if not self._read_table_for_panel():
             return
         tag = self.all_structures[s_row]
         checked = item.checkState() == Qt.CheckState.Checked
@@ -449,6 +480,7 @@ class StageDialog(EditorDialog):
                 cur.discard(tag)
             self.items[i] = replace(st, active_structures=frozenset(cur))
         self.refresh(row)
+        self._update_validation_status()
 
     def update_timeline(self, *_):
         try:
@@ -456,6 +488,7 @@ class StageDialog(EditorDialog):
             self._load_selected_stage_panel()
         except (ValueError, AttributeError):
             pass  # incomplete table edits remain editable until Apply
+        self.stages_changed.emit()
 
     def refresh(self, selected=0):
         self.table.blockSignals(True)

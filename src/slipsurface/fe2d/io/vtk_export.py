@@ -61,12 +61,18 @@ def write_vtu(
     """
     path = Path(path)
     blocks = [b for b in mesh.blocks if b.etype in _VTK_CELL]
-    conn = np.concatenate([b.conn.ravel() for b in blocks]).astype(np.int64)
-    offsets = np.cumsum(np.concatenate([np.full(b.ne, b.etype.nen) for b in blocks])).astype(
-        np.int64
-    )
-    types = np.concatenate([np.full(b.ne, _VTK_CELL[b.etype]) for b in blocks]).astype(np.uint8)
-    region = np.concatenate([b.region for b in blocks]).astype(np.int32)
+    if blocks:
+        conn = np.concatenate([b.conn.ravel() for b in blocks]).astype(np.int64)
+        offsets = np.cumsum(
+            np.concatenate([np.full(b.ne, b.etype.nen) for b in blocks])
+        ).astype(np.int64)
+        types = np.concatenate([np.full(b.ne, _VTK_CELL[b.etype]) for b in blocks]).astype(np.uint8)
+        region = np.concatenate([b.region for b in blocks]).astype(np.int32)
+    else:
+        conn = np.empty(0, dtype=np.int64)
+        offsets = np.empty(0, dtype=np.int64)
+        types = np.empty(0, dtype=np.uint8)
+        region = np.empty(0, dtype=np.int32)
     pts = np.column_stack([mesh.coords, np.zeros(mesh.nn)])
     ncell = types.size
 
@@ -83,10 +89,17 @@ def write_vtu(
         v = np.asarray(v)
         if v.ndim not in (1, 2) or v.shape[0] != ncell:
             raise ValueError(f"cell data '{k}' must have {ncell} rows")
+        if v.dtype == np.bool_:
+            v = v.astype(np.uint8)
+        elif v.dtype.type not in _VTK_TYPE:
+            if np.issubdtype(v.dtype, np.integer):
+                v = v.astype(np.int64)
+            else:
+                v = v.astype(np.float64)
         cd.append(_array(k, v))
 
     xml = (
-        '<?xml version="1.0"?>\n'
+        '<?xml version="1.0" encoding="utf-8"?>\n'
         '<VTKFile type="UnstructuredGrid" version="1.0" byte_order="LittleEndian" '
         'header_type="UInt64">\n<UnstructuredGrid>\n'
         f'<Piece NumberOfPoints="{mesh.nn}" NumberOfCells="{ncell}">\n'
@@ -98,5 +111,5 @@ def write_vtu(
         f"<CellData>{''.join(cd)}</CellData>\n"
         "</Piece>\n</UnstructuredGrid>\n</VTKFile>\n"
     )
-    path.write_text(xml, encoding="ascii")
+    path.write_text(xml, encoding="utf-8")
     return path

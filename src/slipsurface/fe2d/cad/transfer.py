@@ -106,12 +106,14 @@ def transfer_model(previous, fresh):
     for r in sorted(old_regions - regions):
         report.append(f"Region {r}: absent from the new drawing; material assignment removed.")
 
-    # Fixities: drawing rules decide their own edges, other named sets are kept.
+    # Fixities: drawing rules (edge and point) decide their own sets, other named sets are kept.
     ruled = {e for e, r in {**old_rules, **new_rules}.items() if r.ux or r.uy}
     fixities = list(fresh.fixities) + [
         f
         for f in previous.fixities
-        if f.node_set not in ruled and keep_set(f.node_set, mesh.node_sets, "Fixity")
+        if f.node_set not in ruled
+        and not f.node_set.startswith("CAD_Point_Fixity_")
+        and keep_set(f.node_set, mesh.node_sets, "Fixity")
     ]
     displacements = tuple(
         d for d in previous.displacements if keep_set(d.node_set, mesh.node_sets, "Displacement")
@@ -144,15 +146,24 @@ def transfer_model(previous, fresh):
     def water(w, what):
         if w.mode != "seepage":
             return w
+        head_bcs = tuple(b for b in w.head_bcs if keep_set(b.node_set, mesh.node_sets, what))
+        flux_bcs = tuple(b for b in w.flux_bcs if keep_set(b.edge_set, mesh.edge_sets, what))
+        seepage_faces = tuple(
+            f
+            for f in w.seepage_faces
+            if f in mesh.edge_sets or keep_set(f, mesh.node_sets, what)
+        )
+        if not (head_bcs or seepage_faces):
+            report.append(
+                f"{what}: no head or seepage-face boundary remained on the new mesh; "
+                "water mode reset to 'none'."
+            )
+            return api.WaterCondition()
         return replace(
             w,
-            head_bcs=tuple(b for b in w.head_bcs if keep_set(b.node_set, mesh.node_sets, what)),
-            flux_bcs=tuple(b for b in w.flux_bcs if keep_set(b.edge_set, mesh.edge_sets, what)),
-            seepage_faces=tuple(
-                f
-                for f in w.seepage_faces
-                if f in mesh.edge_sets or keep_set(f, mesh.node_sets, what)
-            ),
+            head_bcs=head_bcs,
+            flux_bcs=flux_bcs,
+            seepage_faces=seepage_faces,
         )
 
     def is_cad_load(load):

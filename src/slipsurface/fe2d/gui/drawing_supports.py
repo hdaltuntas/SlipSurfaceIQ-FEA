@@ -28,6 +28,9 @@ LABELS = {
     "I": "I (m⁴/m)",
     "As": "As (m²/m)",
     "unit_weight": "γ (kN/m³)",
+    "shotcrete_EA": "28d shotcrete EA (kN/m)",
+    "shotcrete_EI": "28d shotcrete EI (kNm²/m)",
+    "initial_capacity_percent": "First-stage shotcrete (%)",
     "EA": "EA (kN / single nail)",
     "diameter_mm": "Bolt nominal diameter (mm)",
     "grade_code": "Steel grade",
@@ -104,14 +107,17 @@ class DrawingSupportPanel(QWidget):
                     for code, (title, _, _) in BOLT_GRADES.items():
                         field.addItem(title, code)
                     field.setCurrentIndex(field.findData(int(value)))
-                    field.currentIndexChanged.connect(self.update_section)
+                    field.currentIndexChanged.connect(self._on_bolt_diameter_or_grade_changed)
                 elif key == "interface":
                     field = QCheckBox("Pile–soil interface")
                     field.setChecked(bool(value))
                     field.toggled.connect(self.update_section)
                 else:
                     field = QLineEdit(f"{value:.12g}")
-                    field.textChanged.connect(self.update_section)
+                    if key == "diameter_mm":
+                        field.textChanged.connect(self._on_bolt_diameter_or_grade_changed)
+                    else:
+                        field.textChanged.connect(self.update_section)
                 self.fields[key] = field
                 self.form.addRow(LABELS.get(key, key), field)
         self.composite.setVisible(kind == "liner")
@@ -124,6 +130,24 @@ class DrawingSupportPanel(QWidget):
                 else float(w.text()))
             for k, w in self.fields.items()
         }
+
+    def _on_bolt_diameter_or_grade_changed(self, *_):
+        if "diameter_mm" in self.fields and "grade_code" in self.fields:
+            try:
+                ea, fy = bolt_section(
+                    float(self.fields["diameter_mm"].text()),
+                    self.fields["grade_code"].currentData(),
+                )
+            except (ValueError, KeyError):
+                pass
+            else:
+                for key, val in (("EA", ea), ("T_yield", fy)):
+                    widget = self.fields.get(key)
+                    if isinstance(widget, QLineEdit):
+                        widget.blockSignals(True)
+                        widget.setText(f"{val:.12g}")
+                        widget.blockSignals(False)
+        self.update_section()
 
     def update_section(self, *_):
         """Live equivalent section of a pile row (per metre out of plane)."""
@@ -162,9 +186,7 @@ class DrawingSupportPanel(QWidget):
 
         dialog = LiningDesignerDialog(parent=self)
         if dialog.exec() == LiningDesignerDialog.DialogCode.Accepted:
-            for key, value in dialog.lining().liner_properties().items():
-                if key in self.fields:
-                    self.fields[key].setText(f"{value:.12g}")
+            self.populate(properties=dialog.lining().liner_properties())
 
     def load(self, entity, assignment):
         self.selection.setText(
@@ -175,16 +197,24 @@ class DrawingSupportPanel(QWidget):
         self.kind.setCurrentIndex(self.kind.findData(kind))
         self.kind.blockSignals(False)
         self.populate(properties=assignment.properties if assignment else None)
-        if assignment:
-            self.active.setChecked(assignment.active)
+        self.active.setChecked(assignment.active if assignment else True)
 
     def assignment(self, entity):
         kind = self.kind.currentData()
         if not kind:
             return None
+        props = self.values()
+        if kind == "bolt" and "diameter_mm" in props:
+            ea, fy = bolt_section(props["diameter_mm"], props.get("grade_code", 0))
+            if not (
+                abs(props["EA"] - ea) <= 1e-9 * max(abs(ea), 1.0)
+                and abs(props["T_yield"] - fy) <= 1e-9 * max(abs(fy), 1.0)
+            ):
+                props.pop("diameter_mm", None)
+                props.pop("grade_code", None)
         return SupportAssignment(
             entity.name,
             kind,
-            self.values(),
+            props,
             self.active.isChecked(),
         )

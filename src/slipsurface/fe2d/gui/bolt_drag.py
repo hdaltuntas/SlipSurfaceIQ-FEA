@@ -35,6 +35,8 @@ class BoltDrag:
         point = self._world(position)
         candidates = []
         for index, entity in enumerate(self.canvas.entities):
+            if entity.name in self.canvas.hidden_entities:
+                continue
             support = self.canvas.supports.get(entity.name)
             if support == "bolt":
                 continue
@@ -97,12 +99,16 @@ class BoltDrag:
         self.move(position)
         if self.host is None:
             return
-        if not self.valid_endpoint or abs(self.end - self.start) < self.canvas._tolerance(4):
+        if (
+            not self.valid_endpoint
+            or abs(self.end - self.start) < self.canvas._tolerance(4)
+            or not self.layout
+        ):
             self.host = None
+            self.start = self.end = self.previous = None
             self.path, self.layout = [], []
+            self.valid_endpoint = False
             self.canvas.viewport().update()
-            return
-        if not self.layout:
             return
         self.enabled = False
         self.canvas.bolt_range_selected.emit(self.host.name, (self.start, self.end))

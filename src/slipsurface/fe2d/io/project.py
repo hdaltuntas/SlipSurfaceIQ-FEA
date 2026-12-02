@@ -17,6 +17,7 @@ from ..fem.static import SolveResult
 from ..model import Model
 from .project_json import model_to_dict
 from .results_h5 import (
+    ResultsReader,
     _atomic_write,
     _read_model,
     _write_model,
@@ -108,3 +109,48 @@ def load_project(
                 raise ModelError("project results do not match model.json/mesh.h5")
             results.model = model
         return Project(model, results)
+
+
+class ProjectResultsReader(ResultsReader):
+    """Lazy results reader for a v1 .ssproj archive; cleans up its extracted temp file."""
+
+    def __init__(self, path: str | Path) -> None:
+        self._tmp = tempfile.mkdtemp(prefix="ssproj_")
+        try:
+            with zipfile.ZipFile(path) as archive:
+                names = archive.namelist()
+                for name in ("model.json", "mesh.h5", "results.h5"):
+                    if names.count(name) > 1:
+                        raise ModelError(f"duplicate project member '{name}'")
+                if not {"model.json", "mesh.h5"} <= set(names):
+                    raise ModelError("project needs model.json and mesh.h5")
+                doc = json.loads(archive.read("model.json"))
+                if doc.get("project_version") != PROJECT_VERSION:
+                    raise ModelError("unsupported project container version")
+                if doc.get("mesh_file") != "mesh.h5":
+                    raise ModelError("unsupported project mesh reference")
+                if "results.h5" not in names:
+                    raise ModelError(f"{path}: project has no results")
+                target = Path(self._tmp) / "results.h5"
+                with archive.open("results.h5") as source, target.open("wb") as dest:
+                    shutil.copyfileobj(source, dest)
+            super().__init__(target)
+        except BaseException:
+            shutil.rmtree(self._tmp, ignore_errors=True)
+            raise
+
+    def close(self) -> None:
+        try:
+            super().close()
+        finally:
+            shutil.rmtree(self._tmp, ignore_errors=True)
+
+
+def open_project_results(path: str | Path) -> ResultsReader | Any:
+    """Open lazy results from either a v1 project container or a legacy manifest .ssproj."""
+    with zipfile.ZipFile(path) as probe:
+        if "manifest.json" in probe.namelist():
+            from .ssproj import ProjectResults
+
+            return ProjectResults(path)
+    return ProjectResultsReader(path)

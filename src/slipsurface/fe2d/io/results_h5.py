@@ -189,6 +189,10 @@ class ResultsReader:
             if root.attrs.get("format") != "slipsurface-results":
                 raise ModelError("not a SlipSurface results file")
             if root.attrs.get("schema_version") != SCHEMA_VERSION:
+                if "format_version" in root.attrs and "schema_version" not in root.attrs:
+                    raise ModelError(
+                        "legacy results schema (format_version); open with ResultsFile/read_results"
+                    )
                 raise ModelError("unsupported results schema version")
             self.model = _read_model(root)
             groups = root["stages"]

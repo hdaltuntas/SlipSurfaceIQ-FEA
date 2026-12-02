@@ -54,7 +54,11 @@ def combined_joint_force_moment(
     n = group.npe
     effective_forces = mechanical.reshape(block.ne, 2 * n, 2)
     water_forces = hydraulic.reshape(block.ne, 2 * n, 2)
-    combined = effective_forces + water_forces
+    # Effective interface forces are internal (f_int, tension-positive sigma_n along +n
+    # on face 2), while joint water forces are external (f_pore, compression-positive p
+    # pushing face 2 along +n). In equilibrium (f_int - f_ext = 0) and total stress
+    # (sigma_total = sigma_eff - p), they combine as effective_forces - water_forces.
+    combined = effective_forces - water_forces
     x = mesh.coords[block.conn]
     actual_face2 = combined[:, n:]
     actual_face1 = combined[:, :n]
@@ -66,17 +70,25 @@ def combined_joint_force_moment(
     expected_water_force = np.array([
         water["reference_force_kn_per_m"], 0.0,
     ])
-    expected_total_force = expected_effective_force + expected_water_force
+    expected_total_force = expected_effective_force - expected_water_force
     expected_total_moment = (
-        expected_effective_moment + water["reference_moment_knm_per_m"]
+        expected_effective_moment - water["reference_moment_knm_per_m"]
     )
     force2 = actual_face2.sum(axis=(0, 1))
     moment2 = _face_moment(x[:, n:], actual_face2)
     force1 = actual_face1.sum(axis=(0, 1))
     moment1 = _face_moment(x[:, :n], actual_face1)
-    reference_scale = max(
+    force_scale = max(
         float(np.linalg.norm(expected_total_force)),
-        abs(expected_total_moment), 1.0,
+        float(np.linalg.norm(expected_effective_force)),
+        float(np.linalg.norm(expected_water_force)),
+        1.0,
+    )
+    moment_scale = max(
+        abs(expected_total_moment),
+        abs(expected_effective_moment),
+        abs(water["reference_moment_knm_per_m"]),
+        1.0,
     )
     force_error = float(np.linalg.norm(force2 - expected_total_force))
     moment_error = abs(moment2 - expected_total_moment)
@@ -102,8 +114,11 @@ def combined_joint_force_moment(
         "force_error_kn_per_m": force_error,
         "moment_error_knm_per_m": moment_error,
         "relative_residual": max(
-            force_error, moment_error, pair_force, pair_moment
-        ) / reference_scale,
+            force_error / force_scale,
+            pair_force / force_scale,
+            moment_error / moment_scale,
+            pair_moment / moment_scale,
+        ),
     }
     classified = classify_balance(
         result, "relative_residual", tolerance=tolerance,

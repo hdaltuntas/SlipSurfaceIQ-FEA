@@ -94,6 +94,20 @@ class StructureSpecDialog(EditorDialog):
                 ("spacing_out_of_plane", "Out-of-plane spacing (m)", 1),
             ]
         )
+        if liner and isinstance(self.original, api.LinerSpec) and (
+            self.original.shotcrete_EA > 0
+            or self.original.shotcrete_EI > 0
+            or self.original.initial_capacity_percent < 100.0
+        ):
+            defaults.extend([
+                ("shotcrete_EA", "28d shotcrete EA (kN/m)", self.original.shotcrete_EA),
+                ("shotcrete_EI", "28d shotcrete EI (kNm²/m)", self.original.shotcrete_EI),
+                (
+                    "initial_capacity_percent",
+                    "First-stage shotcrete (%)",
+                    self.original.initial_capacity_percent,
+                ),
+            ])
         for key, label, value in defaults:
             edit = QLineEdit(str(getattr(self.original, key, value)))
             self.fields[key] = edit
@@ -103,6 +117,29 @@ class StructureSpecDialog(EditorDialog):
         try:
             values = {k: float(w.text()) for k, w in self.fields.items()}
             cls = api.LinerSpec if self.kind.currentIndex() == 0 else api.BoltSpec
+            if isinstance(self.original, api.LinerSpec):
+                new_ea = values["E"] * values["A"]
+                new_ei = values["E"] * values["I"]
+                orig_ea = self.original.E * self.original.A
+                orig_ei = self.original.E * self.original.I
+                if (
+                    "shotcrete_EA" in values
+                    and values["shotcrete_EA"] == self.original.shotcrete_EA
+                    and values["shotcrete_EA"] > new_ea
+                    and orig_ea > 0
+                ):
+                    values["shotcrete_EA"] = min(
+                        new_ea, new_ea * (self.original.shotcrete_EA / orig_ea)
+                    )
+                if (
+                    "shotcrete_EI" in values
+                    and values["shotcrete_EI"] == self.original.shotcrete_EI
+                    and values["shotcrete_EI"] > new_ei
+                    and orig_ei > 0
+                ):
+                    values["shotcrete_EI"] = min(
+                        new_ei, new_ei * (self.original.shotcrete_EI / orig_ei)
+                    )
             spec = (
                 replace(self.original, **values)
                 if self.original

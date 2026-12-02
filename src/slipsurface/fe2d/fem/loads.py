@@ -204,6 +204,7 @@ def unit_weight_profile(
     nint = z.size - 1
     acc = np.zeros(nint + 1)
     cnt = np.zeros(nint + 1)
+    lo = np.minimum(lo, nint)
     hi = np.minimum(hi, nint)
     np.add.at(acc, lo, g)
     np.add.at(acc, hi, -g)

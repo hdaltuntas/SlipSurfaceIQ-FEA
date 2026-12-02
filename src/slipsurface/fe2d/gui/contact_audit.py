@@ -456,8 +456,19 @@ class ContactAuditDialog(QDialog):
             return
         self.status.setText(f"Exported complete audit, including failure states: {path}")
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh_shared_budget()
+        if not self.budget_timer.isActive():
+            self.budget_timer.start()
+
+    def hideEvent(self, event):
+        self.budget_timer.stop()
+        super().hideEvent(event)
+
     def done(self, result):
         # Escape, Close and window-manager close must never destroy a running QThread.
+        self.budget_timer.stop()
         if self.worker is not None:
             self._closing = True
             self.discard()
@@ -466,6 +477,7 @@ class ContactAuditDialog(QDialog):
         super().done(result)
 
     def closeEvent(self, event):
+        self.budget_timer.stop()
         if self.worker is not None:
             self._closing = True
             self.discard()

@@ -51,11 +51,20 @@ def interface_adjacency(blocks, groups) -> dict[str, tuple[NDArray, NDArray, NDA
     return out
 
 
-def interface_face_keys(groups) -> set[tuple[int, int]]:
+def interface_face_keys(groups, active=None) -> set[tuple[int, int]]:
     keys: set[tuple[int, int]] = set()
     for g in groups:
         if isinstance(g, _INTERFACES):
-            for face in (g.f1, g.f2):
+            if active is not None:
+                if not isinstance(g, InterfaceGroup):
+                    continue
+                mask = active.get(g.tag)
+                if mask is None or not np.any(mask):
+                    continue
+                faces = (g.f1[mask], g.f2[mask])
+            else:
+                faces = (g.f1, g.f2)
+            for face in faces:
                 for p, q in zip(face[:, 0].tolist(), face[:, 1].tolist()):
                     keys.add((min(p, q), max(p, q)))
     return keys

@@ -191,9 +191,11 @@ class Domain:
         names = [n for n, k in zip(names, keep) if k]
 
         for _ in range(8):
-            verts, segs, barrier, seg_h, names, changed = _split_pass(
+            verts, segs, barrier, seg_h, names, vmap, changed = _split_pass(
                 verts, segs, barrier, seg_h, names, tol
             )
+            if vmap is not None and point_ids.size:
+                point_ids = vmap[point_ids]
             if not changed:
                 break
         else:
@@ -295,7 +297,7 @@ def _split_pass(
     seg_h: NDArray[np.float64],
     names: list[frozenset[str]],
     tol: float,
-) -> tuple[NDArray, NDArray, NDArray, NDArray, list[frozenset[str]], bool]:
+) -> tuple[NDArray, NDArray, NDArray, NDArray, list[frozenset[str]], NDArray[np.int64] | None, bool]:
     """Split segments at crossings and at vertices lying on them (one pass)."""
     A, B = verts[segs[:, 0]], verts[segs[:, 1]]
     D = B - A
@@ -349,7 +351,7 @@ def _split_pass(
             splits[b_].append((ub, vid))
 
     if not any(splits):
-        return verts, segs, barrier, seg_h, names, False
+        return verts, segs, barrier, seg_h, names, None, False
 
     if new_pts:
         allv = np.vstack([verts, np.asarray(new_pts)])
@@ -379,6 +381,7 @@ def _split_pass(
         np.asarray(out_b, dtype=bool),
         np.asarray(out_h, dtype=float),
         out_n,
+        vmap[:nv],
         True,
     )
 

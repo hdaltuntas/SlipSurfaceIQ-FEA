@@ -93,6 +93,13 @@ def _manifest(z: zipfile.ZipFile, path: Path) -> dict:
 def load_project(path: str | Path, with_results: bool = True) -> Project:
     """Read a ``.ssproj`` archive (results are loaded fully into memory)."""
     path = Path(path)
+    with zipfile.ZipFile(path) as probe:
+        names = probe.namelist()
+        if "manifest.json" not in names and {"model.json", "mesh.h5"} <= set(names):
+            from .project import load_project as modern_load
+
+            proj = modern_load(path, include_results=with_results)
+            return Project(proj.model, proj.results)
     with zipfile.ZipFile(path) as z, tempfile.TemporaryDirectory() as td:
         man = _manifest(z, path)
         tdp = Path(td)
@@ -120,14 +127,22 @@ class ProjectResults(ResultsFile):
                     raise ModelError(f"{path}: project has no results")
                 z.extract("results.h5", self._tmp)
             super().__init__(Path(self._tmp) / "results.h5")
-        except Exception:
+        except BaseException:
             shutil.rmtree(self._tmp, ignore_errors=True)
             raise
 
     def close(self) -> None:
-        super().close()
-        shutil.rmtree(self._tmp, ignore_errors=True)
+        try:
+            super().close()
+        finally:
+            shutil.rmtree(self._tmp, ignore_errors=True)
 
 
-def open_project_results(path: str | Path) -> ProjectResults:
+def open_project_results(path: str | Path) -> ProjectResults | object:
+    with zipfile.ZipFile(path) as probe:
+        names = probe.namelist()
+        if "manifest.json" not in names and {"model.json", "mesh.h5"} <= set(names):
+            from .project import ProjectResultsReader
+
+            return ProjectResultsReader(path)
     return ProjectResults(path)

@@ -211,6 +211,8 @@ def _coupled_dry_components(
         water = hydrostatic_nodal_forces(
             mesh, stage.active, head,
             nodal_pressure=seepage_evidence["nodal_pressure"] if seepage else None,
+            owner=dm.owner,
+            hydraulic_nodes=np.isfinite(seepage_evidence["head"]) if seepage else None,
         )
         terms["boundary_water"] = water["boundary"]
         terms["joint_water"] = water["joint"]

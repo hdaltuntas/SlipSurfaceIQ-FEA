@@ -31,7 +31,7 @@ def gravity_equilibrium_budget(model, result, stage_index: int) -> dict:
         raise ValueError("Gravity balance needs gravity or k0_field initialization")
     if model.initial.water.mode != "none":
         raise ValueError("Initial groundwater requires a separate water-force budget")
-    if not 0 <= stage_index < len(result.stages):
+    if not 0 <= stage_index < len(result.stages) or stage_index >= len(model.stages):
         raise IndexError("Stage index is outside computed results")
     stage_def = model.stages[stage_index]
     if stage_def.water.mode != "none":
@@ -40,6 +40,17 @@ def gravity_equilibrium_budget(model, result, stage_index: int) -> dict:
         raise ValueError("External or seismic stage loads require a separate force budget")
     if stage_def.displacements or model.displacements:
         raise ValueError("Imposed displacements require a separate force budget")
+    if any(prior.load_split != 1.0 for prior in model.stages[:stage_index + 1]):
+        raise ValueError("Partial load-split stages require an incremental force budget")
+    if any(prior.water.mode != "none" for prior in model.stages[:stage_index]):
+        raise ValueError("Prior stage groundwater requires a separate water-force budget")
+    if any(
+        prior.loads or prior.seismic_kh or prior.seismic_kv
+        for prior in model.stages[:stage_index]
+    ):
+        raise ValueError("Prior external or seismic stage loads require a separate force budget")
+    if any(prior.displacements for prior in model.stages[:stage_index]):
+        raise ValueError("Prior imposed displacements require a separate force budget")
     if any(prior.material_override for prior in model.stages[:stage_index + 1]):
         raise ValueError("Stage material overrides require a cumulative material budget")
     if model.bolts and any(
@@ -54,6 +65,15 @@ def gravity_equilibrium_budget(model, result, stage_index: int) -> dict:
         raise ValueError("Variable shotcrete maturity requires stage-specific body weights")
 
     stage = result.stages[stage_index]
+    lam = getattr(stage, "lam", None)
+    if (
+        isinstance(lam, (bool, np.bool_))
+        or lam is None
+        or not isinstance(lam, (int, float, np.number))
+        or not np.isfinite(float(lam))
+        or not np.isclose(float(lam), 1.0, rtol=0.0, atol=1e-12)
+    ):
+        raise ValueError("Stage did not reach full load")
     soil_weight = 0.0
     region_names = {**model.region_material, **stage_def.material_override}
     for block in model.mesh.continuum_blocks():

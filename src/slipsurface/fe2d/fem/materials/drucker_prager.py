@@ -134,10 +134,10 @@ class DruckerPrager(LinearElastic):
         i = np.flatnonzero(pl)
         den = G + K * a * b + H
         dg = f_tr[i] / den
-        cone = rho[i] - G * dg > 0.0
+        cone = np.ones(i.size, dtype=bool) if a == 0.0 else (rho[i] - G * dg > 0.0)
         # ---- cone
         ic, dgc, rc = i[cone], dg[cone], rho[i][cone]
-        fac = 1.0 - G * dgc / rc
+        fac = np.maximum(1.0 - G * dgc / rc, 0.0)
         sig[ic] = s_tr[ic] * fac[:, None] + (p_tr[ic] - K * b * dgc)[:, None] * _M
         q[ic, 0] = ep[ic] + dgc
         flag[ic] = PlasticFlag.SHEAR

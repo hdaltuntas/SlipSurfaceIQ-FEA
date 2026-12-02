@@ -32,6 +32,18 @@ def validate_edit(model):
                     key: getattr(spec, key, value)
                     for key, value in assignment["properties"].items()
                 }
+                if isinstance(spec, api.BoltSpec) and "diameter_mm" in properties:
+                    from ..cad.supports import bolt_section
+
+                    ea, fy = bolt_section(
+                        properties["diameter_mm"], properties.get("grade_code", 0)
+                    )
+                    if not (
+                        np.isclose(spec.EA, ea, rtol=1e-9, atol=1e-9)
+                        and np.isclose(spec.T_yield, fy, rtol=1e-9, atol=1e-9)
+                    ):
+                        properties.pop("diameter_mm", None)
+                        properties.pop("grade_code", None)
                 assignments.append({**assignment, "properties": properties})
         model = replace(model, geometry={**model.geometry, "supports": assignments})
     if model.geometry and (model.geometry.get("material_library")
@@ -366,10 +378,55 @@ def set_region_stage_state(
     )
 
 
-def set_project_stages(model, names):
-    """Rename/resize the schedule without losing retained stage definitions."""
+def sync_stage_geometry(original_stages, model):
+    """Update CAD drawing stage provenance after renames, deletions, or reordering."""
     from ..cad.geometry import Drawing
 
+    geometry = model.geometry
+    if not geometry:
+        return model
+    drawing = Drawing.from_dict(geometry)
+    old_names = [s.name for s in original_stages]
+    new_names = [s.name for s in model.stages]
+    surviving = set(old_names) & set(new_names)
+    renames = {name: name for name in surviving}
+    used_targets = set(surviving)
+    removed = set()
+    for i, old_name in enumerate(old_names):
+        if old_name in surviving:
+            continue
+        if i < len(new_names) and new_names[i] not in used_targets:
+            renames[old_name] = new_names[i]
+            used_targets.add(new_names[i])
+        else:
+            removed.add(old_name)
+    loading_name = renames.get(drawing.loading_name, drawing.loading_name)
+    seen_seq = {loading_name}
+    sequence = []
+    for step in drawing.sequence:
+        if step.name in removed:
+            continue
+        mapped = renames.get(step.name, step.name)
+        if mapped in seen_seq:
+            continue
+        seen_seq.add(mapped)
+        sequence.append(replace(step, name=mapped))
+    drawing = replace(
+        drawing,
+        loading_name=loading_name,
+        material_assignments=tuple(
+            {**a, "stage": renames.get(a["stage"], a["stage"])}
+            for a in drawing.material_assignments
+            if a["stage"] not in removed
+        ),
+        sequence=tuple(sequence),
+    )
+    # Preserve remesh metadata (mesh_edits etc.) outside the Drawing schema.
+    return replace(model, geometry={**geometry, **drawing.to_dict()})
+
+
+def set_project_stages(model, names):
+    """Rename/resize the schedule without losing retained stage definitions."""
     names = [n.strip() for n in names]
     if not names or any(not n for n in names) or len(set(names)) != len(names):
         raise ValueError("Stage names must be non-empty and unique; keep at least one stage.")
@@ -386,27 +443,8 @@ def set_project_stages(model, names):
             )
         )
         stages.append(replace(previous, name=name, load_split=1.0, reset_displacements=False))
-    geometry = model.geometry
-    if geometry:
-        drawing = Drawing.from_dict(geometry)
-        renames = {s.name: n for s, n in zip(model.stages, names)}
-        removed = {s.name for s in model.stages[len(names) :]}
-        drawing = replace(
-            drawing,
-            loading_name=renames.get(drawing.loading_name, drawing.loading_name),
-            material_assignments=tuple(
-                {**a, "stage": renames.get(a["stage"], a["stage"])}
-                for a in drawing.material_assignments if a["stage"] not in removed
-            ),
-            sequence=tuple(
-                replace(s, name=renames.get(s.name, s.name))
-                for s in drawing.sequence
-                if s.name not in removed
-            ),
-        )
-        # Preserve remesh metadata (mesh_edits etc.) outside the Drawing schema.
-        geometry = {**geometry, **drawing.to_dict()}
-    return validate_edit(replace(model, stages=stages, geometry=geometry))
+    updated = sync_stage_geometry(model.stages, replace(model, stages=stages))
+    return validate_edit(updated)
 
 
 def set_structure_stage_state(

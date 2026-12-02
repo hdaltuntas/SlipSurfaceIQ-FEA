@@ -345,7 +345,8 @@ class DisturbanceDialog(QDialog):
         self.D.setRange(0.0, 1.0)
         self.D.setDecimals(2)
         self.D.setValue(0.8 if D0 == 0 else D0)
-        self.name = QLineEdit(f"{spec.name}_D{self.D.value():g}")
+        self._auto_name = f"{spec.name}_D{self.D.value():g}"
+        self.name = QLineEdit(self._auto_name)
         self.preview = QLabel()
         self.preview.setWordWrap(True)
         self.assign_box = QCheckBox("Assign to the blast zone and the stages after excavation")
@@ -381,9 +382,10 @@ class DisturbanceDialog(QDialog):
             f"E {p['E']:.4g} → {q['E']:.4g} kPa  (×{q['E'] / p['E']:.3f})\n"
             f"mb {mb0:.4g} → {mb:.4g} · s {s0:.4g} → {s:.4g} · a = {a:.4g}"
         )
-        auto = f"{self.parent_spec.name}_D{self.D.value():g}"
-        if not self.name.text() or self.name.text() == auto:
-            self.name.setText(f"{self.parent_spec.name}_D{D:g}")
+        new_auto = f"{self.parent_spec.name}_D{D:g}"
+        if not self.name.text() or self.name.text() == self._auto_name:
+            self.name.setText(new_auto)
+        self._auto_name = new_auto
 
     def _accept(self):
         try:

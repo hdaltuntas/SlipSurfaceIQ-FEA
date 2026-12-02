@@ -68,7 +68,8 @@ def sample_support_profile(
     # Duplicate beam end stations share a position. Average the two element
     # end force magnitudes to avoid arbitrary mesh ordering.
     stations, inverse = np.unique(projected, return_inverse=True)
-    if len(stations) < 2:
+    min_stations = 1 if (kind == "bar" and block.ne == 1) else 2
+    if len(stations) < min_stations:
         raise ValueError(f"{tag}: insufficient distinct force stations")
     sampled = forces if signed else np.abs(forces)
     sums = np.zeros((len(stations), sampled.shape[1]))

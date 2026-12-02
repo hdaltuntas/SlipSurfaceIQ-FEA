@@ -7,13 +7,23 @@ acceptance gate only; it cannot validate physical N/V/M magnitudes.
 
 from __future__ import annotations
 
+import math
+
+
+def _is_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
 
 def support_coverage_acceptance(rows, sizes, stages):
     """Aggregate stage-wise pile, anchor and interface coverage without skips."""
     sizes = tuple(float(h) for h in sizes)
     stages = tuple(stages)
-    if len(sizes) < 1 or len(set(sizes)) != len(sizes):
-        raise ValueError("Mesh sizes must be unique and nonempty")
+    if (
+        len(sizes) < 1
+        or len(set(sizes)) != len(sizes)
+        or any(not math.isfinite(h) or h <= 0 for h in sizes)
+    ):
+        raise ValueError("Mesh sizes must be unique, finite, positive and nonempty")
     if len(stages) < 1 or len(set(stages)) != len(stages):
         raise ValueError("Stage names must be unique and nonempty")
     results = []
@@ -42,10 +52,10 @@ def support_coverage_acceptance(rows, sizes, stages):
             failed = coverage.get("failed_structures")
             if (
                 not isinstance(details, list)
-                or not isinstance(declared, int) or declared <= 0
-                or not isinstance(checked, int) or checked != declared
+                or not _is_int(declared) or declared <= 0
+                or not _is_int(checked) or checked != declared
                 or len(details) != checked
-                or not isinstance(failed, int)
+                or not _is_int(failed)
                 or failed != sum(item.get("status") != "passed"
                                  for item in details if isinstance(item, dict))
                 or any(not isinstance(item, dict) for item in details)
@@ -62,8 +72,10 @@ def support_coverage_acceptance(rows, sizes, stages):
                 any(not isinstance(tag, str) or not tag for tag in tags)
                 or len(set(tags)) != len(tags)
                 or any(
-                    item.get("active_elements", -1) < 0
-                    or item.get("total_elements", 0) <= 0
+                    not _is_int(item.get("active_elements"))
+                    or not _is_int(item.get("total_elements"))
+                    or item["active_elements"] < 0
+                    or item["total_elements"] <= 0
                     or item["active_elements"] > item["total_elements"]
                     for item in details
                 )

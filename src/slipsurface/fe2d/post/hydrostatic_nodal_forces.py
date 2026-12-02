@@ -60,11 +60,18 @@ def _edge_pressure(coords, head):
     return nodal
 
 
-def hydrostatic_nodal_forces(mesh, active, head, *, nodal_pressure=None):
+def hydrostatic_nodal_forces(
+    mesh, active, head, *, nodal_pressure=None, owner=None, hydraulic_nodes=None,
+):
     """Return raw boundary and joint nodal loads; no FEM water assembler is used.
 
     Boundary pressure is exact even across a water-table cut. Joint loads
     follow the independent trapezoidal/Simpson tributary convention.
+    Only active interface faces are excluded from exposed boundary pressure;
+    inactive tied cuts cancel via ``owner``, while excavated-side faces remain
+    exposed. When ``hydraulic_nodes`` is supplied with ``nodal_pressure``, a
+    non-hydraulic joint face takes its hydraulic partner's pressure and two
+    hydraulic faces use their symmetric mean ``0.5 * (p1 + p2)``.
     """
     boundary = np.zeros((mesh.nn, 3))
     joint = np.zeros_like(boundary)
@@ -72,23 +79,47 @@ def hydrostatic_nodal_forces(mesh, active, head, *, nodal_pressure=None):
         nodal_pressure = np.asarray(nodal_pressure, dtype=float)
         if nodal_pressure.shape != (mesh.nn,) or not np.isfinite(nodal_pressure).all():
             raise ValueError("Nodal water pressures must be finite and match the mesh")
+    if owner is None:
+        node_owner = np.arange(mesh.nn, dtype=int)
+    else:
+        node_owner = np.asarray(owner, dtype=int)
+        if node_owner.shape != (mesh.nn,):
+            raise ValueError("Node owner map must match the mesh")
+    if hydraulic_nodes is not None:
+        hydraulic_nodes = np.asarray(hydraulic_nodes, dtype=bool)
+        if hydraulic_nodes.shape != (mesh.nn,):
+            raise ValueError("Hydraulic node mask must match the mesh")
     excluded = set()
     for block in mesh.blocks:
         if block.etype not in (ElemType.IFACE4, ElemType.IFACE6):
             continue
         npe = block.etype.nen // 2
-        for face in (block.conn[:, :npe], block.conn[:, npe:]):
-            excluded.update(tuple(sorted(map(int, edge[:2]))) for edge in face)
+        active_conn = block.conn[active[block.tag]]
+        for face in (active_conn[:, :npe], active_conn[:, npe:]):
+            excluded.update(
+                tuple(sorted((int(node_owner[edge[0]]), int(node_owner[edge[1]]))))
+                for edge in face
+            )
         fractions = np.array([0.5, 0.5]) if npe == 2 else np.array([1/6, 1/6, 2/3])
-        for conn in block.conn[active[block.tag]]:
+        for conn in active_conn:
             face1, face2 = conn[:npe], conn[npe:]
             xy = mesh.coords[face1]
             tangent, length = _straight(xy)
             if not np.allclose(xy, mesh.coords[face2], rtol=0., atol=1e-10):
                 raise ValueError("Separated joint faces need a distinct water moment reference")
             normal = np.array([-tangent[1], tangent[0]]) / length
-            pressure = (GAMMA_W * np.maximum(head - xy[:, 1], 0.)
-                        if nodal_pressure is None else nodal_pressure[face1])
+            if nodal_pressure is None:
+                pressure = GAMMA_W * np.maximum(head - xy[:, 1], 0.)
+            elif hydraulic_nodes is None:
+                pressure = nodal_pressure[face1]
+            else:
+                ok1, ok2 = hydraulic_nodes[face1], hydraulic_nodes[face2]
+                p1, p2 = nodal_pressure[face1], nodal_pressure[face2]
+                both = ok1 & ok2
+                pressure = np.zeros(npe, dtype=float)
+                pressure[both] = 0.5 * (p1[both] + p2[both])
+                pressure[ok1 & ~ok2] = p1[ok1 & ~ok2]
+                pressure[~ok1 & ok2] = p2[~ok1 & ok2]
             force = fractions[:, None] * length * pressure[:, None] * normal
             np.add.at(joint[:, :2], face1, -force)
             np.add.at(joint[:, :2], face2, force)
@@ -102,7 +133,7 @@ def hydrostatic_nodal_forces(mesh, active, head, *, nodal_pressure=None):
                 edge = [conn[i], conn[(i + 1) % nc]]
                 if quadratic:
                     edge.append(conn[nc + i])
-                key = tuple(sorted(map(int, edge[:2])))
+                key = tuple(sorted((int(node_owner[edge[0]]), int(node_owner[edge[1]]))))
                 edges.setdefault(key, []).append((edge, center))
     for key, owners in edges.items():
         if len(owners) != 1 or key in excluded:

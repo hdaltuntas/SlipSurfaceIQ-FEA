@@ -449,7 +449,10 @@ class StaticSolver:
                 # No pore array (even a zero one) is sent to the dry contact kernel.
                 linear = False
             elif isinstance(g, InterfaceGroup):
-                p_joint = pore.joint_pressure(g.xip[ids], g.f1[ids], p_nodal, water)
+                p_iface = None if seep is None else seep.pressure
+                p_joint = pore.joint_pressure(
+                    g.xip[ids], g.f1[ids], p_iface, water, face2_nodes=g.f2[ids]
+                )
                 linear = False
                 symmetric &= g.symmetric
             elif isinstance(g, (BarGroup, BondedBarGroup, UnbondedTendonGroup)):
@@ -692,8 +695,9 @@ class StaticSolver:
         return f
 
     def _water_forces(self, sysm: System, water: WaterCondition) -> NDArray[np.float64]:
+        active_iface_keys = activity.interface_face_keys(self.groups, sysm.dm.active)
         return pore.water_forces(
-            sysm, water, self.mesh.coords, self.blocks, self._iface_face_keys, self.model.analysis
+            sysm, water, self.mesh.coords, self.blocks, active_iface_keys, self.model.analysis
         )
 
     # ------------------------------------------------------------------ state
@@ -805,8 +809,8 @@ class StaticSolver:
         return used
 
     def project(self, state: SolverState, sysm: System, lay: _Layout) -> None:
-        """Return committed stresses onto the yield surfaces of ``lay`` (du = 0)."""
-        if lay.linear:
+        """Return committed stresses onto the yield surfaces of ``sysm`` / ``lay`` (du = 0)."""
+        if sysm.linear:
             return
         trial, _ = self.integrate(state, np.zeros(sysm.dm.ndof), sysm, lay)
         self._commit_trial(state, sysm, trial)
@@ -1118,7 +1122,14 @@ class StaticSolver:
                 k0s.append(np.ones(c.ids.size))
             total = k0_stress_field(xg, yr, gam, k0s, surf)
             for c, sv, bm in zip(sysm.cont, total, lay.blocks):
-                sve = sv[..., 1] + c.p  # effective vertical stress (tension +)
+                p_surf = pore.surface_water_pressure(
+                    c.geom.xg,
+                    surf,
+                    ctx.water,
+                    self.mesh.coords,
+                    None if sysm.seepage is None else sysm.seepage.pressure,
+                )
+                sve = sv[..., 1] - p_surf + c.p  # effective vertical stress (tension +)
                 s = np.zeros_like(sv)
                 k0 = bm.k0[c.ids][:, None]
                 s[..., 1] = sve
@@ -1166,7 +1177,7 @@ class StaticSolver:
             if not isinstance(group, BeamGroup):
                 continue
             base = self.model.liners.get(group.tag)
-            if base is None or not base.shotcrete_EA:
+            if base is None or not (base.shotcrete_EA or base.shotcrete_EI):
                 continue
             first = next(
                 (i for i, st in enumerate(self.model.stages, start=1)
@@ -1177,7 +1188,12 @@ class StaticSolver:
                 base.initial_capacity_percent if first == index else 100.0
             )
             spec = base.at_shotcrete_capacity(percentage)
-            if (group.spec.A, group.spec.I) != (spec.A, spec.I):
+            if (group.spec.A, group.spec.I, group.spec.As, group.spec.unit_weight) != (
+                spec.A,
+                spec.I,
+                spec.As,
+                spec.unit_weight,
+            ):
                 group.update_spec(spec)
                 changed = True
         if changed:

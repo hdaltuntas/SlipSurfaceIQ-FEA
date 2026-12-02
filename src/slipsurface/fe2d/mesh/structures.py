@@ -357,30 +357,94 @@ def insert_interface(mesh: Mesh, edge_set: str, tag: str, side: str = "left") ->
     copy_of[dup] = nn + np.arange(dup.size)
     new_coords = np.vstack([X, X[dup]])
 
-    # ---- classify continuum elements touching duplicated nodes by the nearest line edge
+    # ---- classify continuum elements touching duplicated nodes by topology (+ centroid fallback)
+    # Elements sharing a directed interface edge (a -> b) lie on its left (+1) when their
+    # CCW corner edge matches (a -> b) and on its right (-1) when it matches (b -> a).
+    # Propagating across non-interface continuum edges incident to duplicated nodes assigns
+    # every vertex-touching element cleanly, including around acute (<90°) or reflex (>270°)
+    # corners where nearest-segment distance ties between the two incident edges.
+    iface_dir: dict[tuple[int, int], int] = {}
+    iface_undir: set[tuple[int, int]] = set()
+    for a_i, b_i in zip(edges[:, 0].tolist(), edges[:, 1].tolist()):
+        iface_dir[(a_i, b_i)] = 1
+        iface_dir[(b_i, a_i)] = -1
+        iface_undir.add((a_i, b_i) if a_i < b_i else (b_i, a_i))
+
+    touch_by_block: dict[int, NDArray[np.int64]] = {}
+    elem_side: dict[tuple[int, int], int] = {}
+    radial_adj: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    for bi, b in enumerate(mesh.blocks):
+        if b.etype not in (ElemType.T3, ElemType.T6, ElemType.Q4, ElemType.Q8):
+            continue
+        touch = np.flatnonzero((copy_of[b.conn] >= 0).any(axis=1))
+        touch_by_block[bi] = touch
+        if not touch.size:
+            continue
+        nc = 4 if b.etype in (ElemType.Q4, ElemType.Q8) else 3
+        for ei in touch.tolist():
+            corners = b.conn[ei, :nc].tolist()
+            elem_key = (bi, ei)
+            for i in range(nc):
+                u, v = corners[i], corners[(i + 1) % nc]
+                side_val = iface_dir.get((u, v))
+                if side_val is not None:
+                    elem_side[elem_key] = side_val
+                elif copy_of[u] >= 0 or copy_of[v] >= 0:
+                    ekey = (u, v) if u < v else (v, u)
+                    if ekey not in iface_undir:
+                        radial_adj.setdefault(ekey, []).append(elem_key)
+
+    nbrs: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    for owners in radial_adj.values():
+        if len(owners) >= 2:
+            for i in range(len(owners)):
+                for j in range(i + 1, len(owners)):
+                    nbrs.setdefault(owners[i], []).append(owners[j])
+                    nbrs.setdefault(owners[j], []).append(owners[i])
+    queue = list(elem_side.items())
+    head = 0
+    while head < len(queue):
+        ekey, s_val = queue[head]
+        head += 1
+        for nb in nbrs.get(ekey, ()):
+            if nb not in elem_side:
+                elem_side[nb] = s_val
+                queue.append((nb, s_val))
+
     A, B = X[edges[:, 0]], X[edges[:, 1]]
     T = B - A
     L2 = np.maximum(np.einsum("ij,ij->i", T, T), 1e-300)
     sgn = 1.0 if side == "left" else -1.0
     blocks = []
-    for b in mesh.blocks:
+    for bi, b in enumerate(mesh.blocks):
         if b.etype not in (ElemType.T3, ElemType.T6, ElemType.Q4, ElemType.Q8):
             blocks.append(b)
             continue
         conn = b.conn.copy()
-        touch = np.flatnonzero((copy_of[conn] >= 0).any(axis=1))
+        touch = touch_by_block[bi]
         if touch.size:
-            nc = 4 if b.etype in (ElemType.Q4, ElemType.Q8) else 3
-            cen = X[conn[touch, :nc]].mean(axis=1)
-            rel = cen[:, None, :] - A[None]  # (m, e, 2)
-            t = np.clip(np.einsum("mej,ej->me", rel, T) / L2, 0, 1)
-            d = np.linalg.norm(rel - t[..., None] * T[None], axis=-1)
-            k = d.argmin(axis=1)
-            cross = (
-                T[k, 0] * rel[np.arange(touch.size), k, 1]
-                - T[k, 1] * rel[np.arange(touch.size), k, 0]
-            )
-            move = touch[sgn * cross > 0]
+            move_mask = np.zeros(touch.size, dtype=bool)
+            fallback_idx = []
+            for idx, ei in enumerate(touch.tolist()):
+                s_val = elem_side.get((bi, ei))
+                if s_val is not None:
+                    move_mask[idx] = sgn * s_val > 0
+                else:
+                    fallback_idx.append(idx)
+            if fallback_idx:
+                fb = touch[fallback_idx]
+                nc = 4 if b.etype in (ElemType.Q4, ElemType.Q8) else 3
+                cen = X[conn[fb, :nc]].mean(axis=1)
+                rel = cen[:, None, :] - A[None]  # (m, e, 2)
+                t = np.clip(np.einsum("mej,ej->me", rel, T) / L2, 0, 1)
+                d = np.linalg.norm(rel - t[..., None] * T[None], axis=-1)
+                k = d.argmin(axis=1)
+                cross = (
+                    T[k, 0] * rel[np.arange(fb.size), k, 1]
+                    - T[k, 1] * rel[np.arange(fb.size), k, 0]
+                )
+                move_mask[fallback_idx] = sgn * cross > 0
+            move = touch[move_mask]
             sub = conn[move]
             repl = copy_of[sub]
             conn[move] = np.where(repl >= 0, repl, sub)

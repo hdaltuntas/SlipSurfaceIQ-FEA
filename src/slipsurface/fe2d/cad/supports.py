@@ -100,6 +100,17 @@ class SupportAssignment:
                   or (self.kind == "bolt" and "EA" in self.properties
                       and "diameter_mm" not in self.properties))
         props = {**default_properties(self.kind, legacy), **self.properties}
+        if self.kind == "bolt" and "diameter_mm" in props:
+            ea, fy = bolt_section(props["diameter_mm"], props.get("grade_code", 0))
+            explicit_section = "EA" in self.properties or "T_yield" in self.properties
+            if explicit_section and not (
+                np.isclose(props["EA"], ea, rtol=1e-9, atol=1e-9)
+                and np.isclose(props["T_yield"], fy, rtol=1e-9, atol=1e-9)
+            ):
+                props.pop("diameter_mm", None)
+                props.pop("grade_code", None)
+            else:
+                props["EA"], props["T_yield"] = ea, fy
         object.__setattr__(self, "properties", props)
         self.spec()  # reject invalid stiffness/section values before changing a drawing
         for spec in self.interface_specs():

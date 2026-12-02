@@ -64,10 +64,25 @@ class Mesh:
         object.__setattr__(
             self, "node_sets", {k: np.asarray(v, dtype=np.int64) for k, v in self.node_sets.items()}
         )
+        cont = [
+            b for b in self.blocks if b.etype in (ElemType.T3, ElemType.T6, ElemType.Q4, ElemType.Q8)
+        ]
+        default_npe = cont[0].etype.nodes_per_edge if cont else 2
+
+        def _edge_array(v: object) -> NDArray[np.int64]:
+            arr = np.asarray(v, dtype=np.int64)
+            if arr.ndim == 2:
+                if arr.shape[0] > 0 and arr.shape[1] == 0:
+                    return np.empty((0, default_npe), dtype=np.int64)
+                return arr
+            if arr.size == 0:
+                return np.empty((0, default_npe), dtype=np.int64)
+            return np.atleast_2d(arr)
+
         object.__setattr__(
             self,
             "edge_sets",
-            {k: np.atleast_2d(np.asarray(v, dtype=np.int64)) for k, v in self.edge_sets.items()},
+            {k: _edge_array(v) for k, v in self.edge_sets.items()},
         )
         self.validate()
 

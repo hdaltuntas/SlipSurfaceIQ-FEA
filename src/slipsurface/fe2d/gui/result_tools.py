@@ -552,6 +552,21 @@ def segment_end_displacements(result, stage, segments):
     return s_vals, np.hypot(ux, uy), ux, uy
 
 
+def chain_end_displacements(result, stage, segments):
+    """``s, |u|, ux, uy`` across chains, inserting NaN breaks between disconnected paths."""
+    traces = [
+        segment_end_displacements(result, stage, chain)
+        for chain in structure_chains(segments)
+    ]
+    arrays = [[] for _ in range(4)]
+    for trace in traces:
+        for values, part in zip(arrays, trace):
+            if values:
+                values.append(np.nan)
+            values.extend(part)
+    return tuple(np.asarray(values, float) for values in arrays)
+
+
 def beam_profile_tags(model):
     """``(tag, label)`` for liners and piles (beam members), in display order."""
     from .editing import structure_label
@@ -720,17 +735,7 @@ class StructureForceDialog(QDialog):
         self.trace.set_data(s, values, title, unit)
         i = self.stage.currentData() or 0
         st = self.solve_result.initial if i == 0 else self.solve_result.stages[i - 1]
-        traces = [
-            segment_end_displacements(self.solve_result, st, chain)
-            for chain in structure_chains(self.segments)
-        ]
-        arrays = [[] for _ in range(4)]
-        for trace in traces:
-            for values, part in zip(arrays, trace):
-                if values:
-                    values.append(np.nan)
-                values.extend(part)
-        ds, umag, ux, uy = map(np.asarray, arrays)
+        ds, umag, ux, uy = chain_end_displacements(self.solve_result, st, self.segments)
         for plot, y, name in zip(self.disp_plots, (umag, ux, uy), ("|u|", "ux", "uy")):
             plot.set_data(ds, y, name, "m")
         ext = self.diagram.extremes()
@@ -817,7 +822,7 @@ class StructureDisplacementDialog(QDialog):
                 plot.set_data([], [])
             self.status.setText(str(exc))
             return
-        s, umag, ux, uy = segment_end_displacements(self.solve_result, st, segments)
+        s, umag, ux, uy = chain_end_displacements(self.solve_result, st, segments)
         for plot, y, name in zip(self.plots, (umag, ux, uy), ("|u|", "ux", "uy")):
             plot.set_data(s, y, name, "m")
         finite = np.isfinite(umag)

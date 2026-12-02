@@ -116,6 +116,9 @@ class MeshCanvas(QGraphicsView):
         self.constant_field = True
         self.legend = "Geometry · m"
         self._press_pos = None
+        self._fit_timer = QTimer(self)
+        self._fit_timer.setSingleShot(True)
+        self._fit_timer.timeout.connect(self._apply_auto_fit)
 
     def show_model(
         self,
@@ -156,7 +159,13 @@ class MeshCanvas(QGraphicsView):
             kind, selected = selection
             blocks = mesh.continuum_blocks() if kind == "region" else [mesh.block(selected)]
             nodes = [
-                b.conn[b.region == selected].ravel() if kind == "region" else b.conn.ravel()
+                b.conn[b.region == selected].ravel()
+                if kind == "region"
+                else (
+                    b.conn[:, :2].ravel()
+                    if b.etype in (ElemType.BOND4, ElemType.TENDON3)
+                    else b.conn.ravel()
+                )
                 for b in blocks
             ]
             if nodes and any(len(n) for n in nodes):
@@ -197,7 +206,13 @@ class MeshCanvas(QGraphicsView):
                 cells.append((block, e, reg_id, xy, outline))
         if selection is not None and selection[0] == "structure" and stage is not None:
             if field in DISPLACEMENT_FIELDS:
-                u = stage.u[np.unique(mesh.block(selection[1]).conn)]
+                sel_block = mesh.block(selection[1])
+                sel_nodes = (
+                    sel_block.conn[:, :2]
+                    if sel_block.etype in (ElemType.BOND4, ElemType.TENDON3)
+                    else sel_block.conn
+                )
+                u = stage.u[np.unique(sel_nodes)]
                 values = (
                     np.linalg.norm(u, axis=1) if field == "|u|" else u[:, 0 if field == "ux" else 1]
                 )
@@ -293,17 +308,28 @@ class MeshCanvas(QGraphicsView):
                         line = self.scene().addLine(a[0], -a[1], b[0], -b[1], QPen(color, 0))
                         line.setData(0, ("structure", block.tag))
                         line.setZValue(2.5)
-            if block.etype not in (ElemType.BEAM2, ElemType.BAR2):
+            if block.etype not in (
+                ElemType.BEAM2,
+                ElemType.BAR2,
+                ElemType.BOND4,
+                ElemType.TENDON3,
+            ):
                 continue
+            line_conn = block.conn[:, :2]
+            is_beam = block.etype is ElemType.BEAM2
+            is_tieback = block.etype in (ElemType.BOND4, ElemType.TENDON3)
+            active_color = (
+                "#e57326"
+                if is_beam
+                else "#0f766e"
+                if is_tieback
+                else "#166534"
+            )
             context = selection is not None and selection != ("structure", block.tag)
             if stage is None:
                 is_active = block.tag in active_structs
                 p = QPen(
-                    QColor(
-                        ("#e57326" if block.etype is ElemType.BEAM2 else "#166534")
-                        if is_active
-                        else "#94a3b8"
-                    ),
+                    QColor(active_color if is_active else "#94a3b8"),
                     2.6 if is_active else 1.5,
                     Qt.PenStyle.SolidLine if is_active else Qt.PenStyle.DashLine,
                 )
@@ -313,8 +339,10 @@ class MeshCanvas(QGraphicsView):
                     p.setWidthF(1.0)
                 s_lbl = structure_label(model, block.tag)
                 state_txt = "Active" if is_active else "Inactive (click to activate)"
-                for conn in block.conn:
+                for conn in line_conn:
                     a, b = coords[conn]
+                    if not np.isfinite([a, b]).all():
+                        continue
                     line_item = self.scene().addLine(a[0], -a[1], b[0], -b[1], p)
                     line_item.setZValue(2.5 if is_active else 1.8)
                     line_item.setData(0, ("structure", block.tag))
@@ -322,18 +350,24 @@ class MeshCanvas(QGraphicsView):
             else:
                 active = stage.active.get(block.tag, np.ones(block.ne, bool))
                 s_lbl = structure_label(model, block.tag)
-                if block.etype is ElemType.BAR2 or selection == ("structure", block.tag):
+                if not is_beam or selection == ("structure", block.tag):
                     pen = QPen(QColor("#64748b"), 1.8, Qt.PenStyle.DashLine)
                     pen.setCosmetic(True)
-                    for conn in block.conn[~active]:
+                    for conn in line_conn[~active]:
                         a, b = mesh.coords[conn]
+                        if not np.isfinite([a, b]).all():
+                            continue
                         item = self.scene().addLine(a[0], -a[1], b[0], -b[1], pen)
                         item.setData(0, ("structure", block.tag))
                         item.setToolTip(f"{s_lbl} · Inactive in this stage")
                         item.setZValue(2.5)
-                for conn in block.conn[active]:
+                for conn in line_conn[active]:
                     a, b = coords[conn]
-                    if field in DISPLACEMENT_FIELDS and block.etype is not ElemType.BAR2:
+                    if not np.isfinite([a, b]).all():
+                        continue
+                    if field in DISPLACEMENT_FIELDS and (
+                        is_beam or (is_tieback and selection == ("structure", block.tag))
+                    ):
                         v = stage.u[conn]
                         value = (
                             np.linalg.norm(v, axis=1).mean()
@@ -343,16 +377,13 @@ class MeshCanvas(QGraphicsView):
                         t = (value - lo) / (hi - lo) if not constant and np.isfinite(value) else 0.5
                         p = QPen(field_color(t), 3.2)
                     else:
-                        p = QPen(
-                            QColor("#e57326" if block.etype is ElemType.BEAM2 else "#166534"),
-                            2.6,
-                        )
+                        p = QPen(QColor(active_color), 2.6)
                     p.setCosmetic(True)
                     if context:
                         p.setColor(QColor("#b7c2cc"))
                         p.setWidthF(1.0)
                     line_item = self.scene().addLine(a[0], -a[1], b[0], -b[1], p)
-                    line_item.setZValue(5 if block.etype is ElemType.BAR2 else 2.5)
+                    line_item.setZValue(2.5 if is_beam else 5)
                     line_item.setData(0, ("structure", block.tag))
                     ua, ub = stage.u[conn]
                     line_item.setToolTip(
@@ -708,10 +739,14 @@ class MeshCanvas(QGraphicsView):
             self.fitInView(view, Qt.AspectRatioMode.KeepAspectRatio)
             self.centerOn(view.center())
 
+    def _apply_auto_fit(self):
+        if self._auto_fit:
+            self._apply_fit()
+
     def showEvent(self, event):
         super().showEvent(event)
         if self._auto_fit:
-            QTimer.singleShot(0, lambda: self._auto_fit and self._apply_fit())
+            self._fit_timer.start(0)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

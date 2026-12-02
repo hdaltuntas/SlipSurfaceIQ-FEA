@@ -96,14 +96,19 @@ def line_profile(
         element = kernel(block.etype)
         nodal = None
         if field not in {"|u|", "ux", "uy"}:
-            raw = (
-                getattr(st, field).get(block.tag)
+            source = (
+                getattr(st, field, None) or {}
                 if field in {"pore", "excess_pore"}
-                else st.sig.get(block.tag)
+                else (st.sig or {})
             )
+            raw = source.get(block.tag)
             if raw is None:
-                continue
-            nodal = element_nodal_values(block, raw[..., None] if raw.ndim == 2 else raw)
+                if field == "excess_pore":
+                    nodal = np.zeros((block.ne, block.etype.nen, 1), dtype=float)
+                else:
+                    continue
+            else:
+                nodal = element_nodal_values(block, raw[..., None] if raw.ndim == 2 else raw)
         for e in np.flatnonzero(active):
             X = mesh.coords[block.conn[e]]
             candidates = np.flatnonzero(

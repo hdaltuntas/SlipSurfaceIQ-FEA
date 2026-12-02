@@ -53,17 +53,65 @@ def continuum_pore(xg, gamma, gamma_sat, total, water: WaterCondition, seep, tag
     return p, gam
 
 
-def joint_pressure(xi, face_nodes, p_nodal, water: WaterCondition):
-    """Interface joint water pressure [kPa], compression positive, suction discarded."""
+def surface_water_pressure(
+    xg: NDArray[np.float64],
+    surface_y: float,
+    water: WaterCondition,
+    coords: NDArray[np.float64] | None = None,
+    p_nodal: NDArray[np.float64] | None = None,
+) -> NDArray[np.float64]:
+    """Ponded water overburden pressure [kPa] at ``surface_y`` above Gauss points ``xg``."""
+    below = xg[..., 1] <= surface_y + 1e-12 * max(1.0, abs(surface_y))
+    if water.mode == "piezo_line":
+        p = GAMMA_W * np.maximum(water.head(xg[..., 0]) - surface_y, 0.0)
+        return np.where(below, p, 0.0)
+    if p_nodal is not None and coords is not None:
+        tol = 1e-9 * max(1.0, abs(surface_y), float(np.ptp(coords[:, 1])))
+        top = np.flatnonzero(
+            (np.abs(coords[:, 1] - surface_y) <= tol) & np.isfinite(p_nodal)
+        )
+        if top.size:
+            p_top = np.maximum(p_nodal[top], 0.0)
+            if np.any(p_top > 0.0):
+                x_top = coords[top, 0]
+                ux, inv = np.unique(np.round(x_top, 12), return_inverse=True)
+                px = np.bincount(inv, weights=p_top) / np.bincount(inv)
+                order = np.argsort(ux)
+                p = np.interp(xg[..., 0], ux[order], px[order])
+                return np.where(below, np.maximum(p, 0.0), 0.0)
+    return np.zeros(xg.shape[:2])
+
+
+def joint_pressure(xi, face_nodes, p_nodal, water: WaterCondition, face2_nodes=None):
+    """Interface joint water pressure [kPa], compression positive, suction discarded.
+
+    In seepage mode ``p_nodal`` may contain ``NaN`` on non-continuum (e.g. beam-wall)
+    nodes. When ``face2_nodes`` is supplied, a non-continuum face takes its continuum
+    partner's pressure; when both faces belong to the seepage mesh, the symmetric mean
+    ``0.5 * (p1 + p2)`` is used.
+    """
     if p_nodal is not None:
-        return p_nodal[face_nodes]
+        raw1 = p_nodal[face_nodes]
+        p1 = np.where(np.isnan(raw1), np.nan, np.maximum(raw1, 0.0))
+        if face2_nodes is None:
+            return np.nan_to_num(p1, nan=0.0)
+        raw2 = p_nodal[face2_nodes]
+        p2 = np.where(np.isnan(raw2), np.nan, np.maximum(raw2, 0.0))
+        ok1, ok2 = np.isfinite(p1), np.isfinite(p2)
+        both = ok1 & ok2
+        out = np.zeros_like(p1, dtype=float)
+        out[both] = 0.5 * (p1[both] + p2[both])
+        out[ok1 & ~ok2] = p1[ok1 & ~ok2]
+        out[~ok1 & ok2] = p2[~ok1 & ok2]
+        return out
     return GAMMA_W * np.maximum(water.head(xi[..., 0]) - xi[..., 1], 0.0)
 
 
 def exposed_edges(coords, blocks, sysm, iface_face_keys):
-    """Boundary edges of the active continuum, excluding interface faces."""
+    """Boundary edges of the active continuum, excluding active interface faces and tied cuts."""
     keys, rows, cents = [], [], []
     nn = coords.shape[0]
+    owner = sysm.dm.owner
     for c, b in zip(sysm.cont, blocks):
         if c.ids.size == 0:
             continue
@@ -74,7 +122,8 @@ def exposed_edges(coords, blocks, sysm, iface_face_keys):
         for i in range(nc):
             a, e = conn[:, i], conn[:, (i + 1) % nc]
             r = np.column_stack([a, e, conn[:, nc + i]]) if quad else np.column_stack([a, e])
-            keys.append(np.minimum(a, e) * nn + np.maximum(a, e))
+            ao, eo = owner[a], owner[e]
+            keys.append(np.minimum(ao, eo) * nn + np.maximum(ao, eo))
             rows.append(r)
             cents.append(cen)
     if not keys:
@@ -88,7 +137,10 @@ def exposed_edges(coords, blocks, sysm, iface_face_keys):
     _u, inv, cnt = np.unique(k, return_inverse=True, return_counts=True)
     once = cnt[inv.ravel()] == 1
     if iface_face_keys:
-        fk = np.array([a * nn + b for a, b in iface_face_keys])
+        fk = np.array([
+            min(int(owner[a]), int(owner[b])) * nn + max(int(owner[a]), int(owner[b]))
+            for a, b in iface_face_keys
+        ])
         once &= ~np.isin(k, fk)
     return R[once], C[once]
 

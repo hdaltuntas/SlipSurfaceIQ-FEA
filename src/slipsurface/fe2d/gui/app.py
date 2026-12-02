@@ -632,7 +632,7 @@ class MainWindow(QMainWindow):
         else:
             from ..cad.material_assignment import material_specs, region_state, stage_names
 
-            if self.model is not None:
+            if self.model is not None and self.model.stages:
                 drawing = drawing.with_stage_names([s.name for s in self.model.stages])
             row = min(row, len(stage_names(drawing)) - 1)
             materials = {e.region: region_state(drawing, row, e, self.model)
@@ -784,19 +784,20 @@ class MainWindow(QMainWindow):
         if self.busy:
             return
         if self.model is None or self.cad.mesh_outdated:
+            from ..cad.material_assignment import stage_names
+
             drawing = self.cad.current_drawing()
-            if self.model is not None:
+            if self.model is not None and self.model.stages:
                 drawing = drawing.with_stage_names([s.name for s in self.model.stages])
             entity = next((e for e in drawing.entities
                            if e.kind == "region" and e.region == region), None)
             if entity is None:
                 return
-            dialog = DraftRegionStageDialog(drawing, max(0, self.stages.currentRow()),
-                                            entity, self.model, self)
+            row = min(max(0, self.stages.currentRow()), len(stage_names(drawing)) - 1)
+            dialog = DraftRegionStageDialog(drawing, row, entity, self.model, self)
             if dialog.exec() == QDialog.DialogCode.Accepted:
                 self.cad.commit(dialog.updated)
-                self.result = None
-                self.dirty = True
+                self._invalidate_results()
             return
         if not self._require_model():
             return
@@ -883,12 +884,36 @@ class MainWindow(QMainWindow):
             return
         try:
             if self.model is not None:
-                edited = getattr(dialog, "updated_model", self.model)
-                self._apply_stage_edit(set_project_stages(edited, dialog.updated))
+                edited = getattr(dialog, "updated_model", None)
+                if edited is not None:
+                    self._apply_stage_edit(edited)
+                else:
+                    self._apply_stage_edit(set_project_stages(self.model, dialog.updated))
             else:
                 self.cad.commit(drawing.with_stage_names(dialog.updated))
         except Exception as exc:
             QMessageBox.warning(self, "Project properties", str(exc))
+
+    def _invalidate_results(self, *, dirty: bool = True):
+        self.result = None
+        if dirty:
+            self.dirty = True
+        for a in self.export_actions:
+            a.setEnabled(False)
+        self.progress.setValue(0)
+        if self.model is not None:
+            self.setWindowTitle(
+                f"SlipSurfaceIQ-FEA · {Path(self.path).name if self.path else 'New model'}"
+                + (" *" if self.dirty else "")
+            )
+            self.draw()
+        else:
+            self.setWindowTitle(
+                f"SlipSurfaceIQ-FEA · {Path(self.path).name if self.path else 'Empty project'}"
+                + (" *" if self.dirty else "")
+            )
+        self._sync_interpret_window()
+        self._update_guidance()
 
     @property
     def busy(self):
@@ -930,6 +955,7 @@ class MainWindow(QMainWindow):
         else:
             self.progress.setValue(0)
         self.draw()
+        self._sync_interpret_window()
         self._update_guidance()
         self.status.showMessage("Model ready · Units kN, m, kPa")
 
@@ -958,6 +984,7 @@ class MainWindow(QMainWindow):
         self.canvas.scene().clear()
         self.canvas.model = self.canvas.stage = None
         self.legend.setText("")
+        self._sync_interpret_window()
         self._update_guidance()
         self.statusBar().showMessage(
             "Modeler · Start a drawing from the Geometry, Tunnel or Support menu"
@@ -1017,7 +1044,7 @@ class MainWindow(QMainWindow):
             else {"|u|", "ux", "uy", "N"}
             if kind == "bar"
             else {"|u|", "ux", "uy"}
-            if kind == "interface"
+            if kind in {"interface", "bond", "tendon"}
             else None
         )
         contacts = normal_contact_tags(self.model) if self.model is not None else ()
@@ -1127,6 +1154,7 @@ class MainWindow(QMainWindow):
 
         if getattr(self, "force_dialog", None) is not None:
             self.force_dialog.close()
+            self.force_dialog.deleteLater()
         self.force_dialog = StructureForceDialog(
             self.result, max(0, self.stages.currentRow()), tag, self
         )
@@ -1146,6 +1174,7 @@ class MainWindow(QMainWindow):
 
         if getattr(self, "contact_dialog", None) is not None:
             self.contact_dialog.close()
+            self.contact_dialog.deleteLater()
         # QAction.triggered may supply a boolean, never an interface identity.
         tag = tag if isinstance(tag, str) else None
         self.contact_dialog = ContactResultsDialog(
@@ -1331,8 +1360,7 @@ class MainWindow(QMainWindow):
                 self.cad.commit(replace(
                     drawing, material_library=serialize_materials(dialog.updated)
                 ))
-                self.result = None
-                self.dirty = True
+                self._invalidate_results()
             return
         if not self._require_model():
             return
@@ -1432,7 +1460,12 @@ class MainWindow(QMainWindow):
                     animate.setText("Pause animation")
 
             animate.clicked.connect(toggle_animation)
-            dlg.finished.connect(lambda _code: timer.stop())
+            def _on_interpret_finished(_code, window=dlg, anim=timer):
+                anim.stop()
+                if getattr(self, "_interpret_window", None) is window:
+                    self._interpret_window = None
+                window.deleteLater()
+
             dlg.viewer = (stage_tabs, fields, canvas, legend, deform, principal)
             dlg.query_button = query_button
             query_button.clicked.connect(self._query_interpret)
@@ -1440,22 +1473,30 @@ class MainWindow(QMainWindow):
             fields.currentIndexChanged.connect(self._refresh_interpret)
             deform.valueChanged.connect(self._refresh_interpret)
             principal.toggled.connect(self._refresh_interpret)
-            dlg.finished.connect(
-                lambda _code: setattr(self, "_interpret_window", None)
-            )
+            dlg.finished.connect(_on_interpret_finished)
             self._interpret_window = dlg
+        self._sync_interpret_window(selected_row=self.stages.currentRow())
+        dlg.show()
+        dlg.raise_()
+
+    def _sync_interpret_window(self, selected_row=None):
+        dlg = getattr(self, "_interpret_window", None)
+        if dlg is None:
+            return
+        if self.model is None:
+            dlg.close()
+            return
         tabs = dlg.viewer[0]
+        target = tabs.currentIndex() if selected_row is None else selected_row
         tabs.blockSignals(True)
         while tabs.count():
             tabs.removeTab(0)
         tabs.addTab("Initial")
         for i, stage in enumerate(self.model.stages, start=1):
             tabs.addTab(f"{i}. {stage.name}")
-        tabs.setCurrentIndex(min(max(0, self.stages.currentRow()), tabs.count() - 1))
+        tabs.setCurrentIndex(min(max(0, target), tabs.count() - 1))
         tabs.blockSignals(False)
         self._refresh_interpret()
-        dlg.show()
-        dlg.raise_()
 
     def _query_interpret(self):
         dlg = getattr(self, "_interpret_window", None)
@@ -1465,13 +1506,14 @@ class MainWindow(QMainWindow):
         from .result_tools import QueryDialog
 
         tabs, fields, canvas, _, deform, _ = dlg.viewer
-        index = max(0, tabs.currentIndex())
+        index = min(max(0, tabs.currentIndex()), len(self.result.stages))
         stage = self.result.initial if index == 0 else self.result.stages[index - 1]
         if fields.currentText() in CONTACT_FIELDS:
             from .contact_results import ContactResultsDialog
 
             if getattr(dlg, "contact_dialog", None) is not None:
                 dlg.contact_dialog.close()
+                dlg.contact_dialog.deleteLater()
             dlg.contact_dialog = ContactResultsDialog(self.result, index, parent=dlg)
             dlg.contact_dialog.show()
             return
@@ -1486,11 +1528,12 @@ class MainWindow(QMainWindow):
         if dlg is None or self.model is None:
             return
         tabs, fields, canvas, legend, deform, principal = dlg.viewer
-        index = max(0, tabs.currentIndex())
+        index = min(max(0, tabs.currentIndex()), len(self.model.stages))
         result_stage = None
         if self.result is not None:
+            clamped = min(index, len(self.result.stages))
             result_stage = (
-                self.result.initial if index == 0 else self.result.stages[index - 1]
+                self.result.initial if clamped == 0 else self.result.stages[clamped - 1]
             )
         has_contact = bool(normal_contact_tags(self.model))
         fields.blockSignals(True)
@@ -1618,6 +1661,7 @@ class MainWindow(QMainWindow):
         self.log.clear()
         self.progress.setValue(0)
         self.draw()
+        self._sync_interpret_window()
         try:
             worker = SolveWorker(self.model, self)
         except Exception as exc:
@@ -1640,6 +1684,13 @@ class MainWindow(QMainWindow):
 
     def _open_analysis_progress(self):
         """Non-modal stage/iteration monitor; computation remains in SolveWorker."""
+        old = getattr(self, "analysis_dialog", None)
+        if old is not None:
+            try:
+                old.close()
+                old.deleteLater()
+            except RuntimeError:
+                pass
         dlg = QDialog(self)
         dlg.setWindowTitle("Analysis progress · stages and iterations")
         dlg.resize(660, 420)

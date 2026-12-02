@@ -42,6 +42,17 @@ def test_quadratic_joint_combined_traction_and_water_passes(reversed_direction):
     assert out["moment_error_knm_per_m"] < 1e-10
     assert abs(out["water_reference_force_kn_per_m"]) == pytest.approx(78.48)
     assert abs(out["water_reference_moment_knm_per_m"]) == pytest.approx(209.28)
+    # Effective compression (-3 kPa -> 12 kN/m) and hydrostatic pressure (78.48 kN/m)
+    # reinforce in total internal force (f_int - f_pore), giving |Fx| = 90.48 kN/m.
+    sign = 1.0 if reversed_direction else -1.0
+    assert out["expected_face2_fx_kn_per_m"] == pytest.approx(sign * 90.48)
+    assert out["assembled_face2_fx_kn_per_m"] == pytest.approx(sign * 90.48)
+    assert out["expected_face2_moment_knm_per_m"] == pytest.approx(
+        sign * (12.0 * 2.0 + 209.28)
+    )
+    assert out["assembled_face2_moment_knm_per_m"] == pytest.approx(
+        sign * (12.0 * 2.0 + 209.28)
+    )
 
 
 def test_linear_joint_combined_total_force_cannot_hide_water_moment_error():

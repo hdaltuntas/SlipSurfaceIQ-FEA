@@ -231,14 +231,25 @@ class ResultsFile:
     def __init__(self, path: str | Path) -> None:
         h5py = _h5py()
         self._f = h5py.File(path, "r")
-        if self._f.attrs.get("format") != FORMAT:
+        try:
+            if self._f.attrs.get("format") != FORMAT:
+                raise ModelError(f"{path}: not a SlipSurface results file")
+            if "format_version" not in self._f.attrs:
+                if "schema_version" in self._f.attrs:
+                    raise ModelError(
+                        f"{path}: results file uses schema_version format; "
+                        "open it with ResultsReader or load_results"
+                    )
+                raise ModelError(f"{path}: missing results format_version")
+            ver = int(self._f.attrs["format_version"])
+            if ver > FORMAT_VERSION:
+                raise ModelError(f"{path}: results format v{ver} is newer than this library")
+            if "stages" not in self._f:
+                raise ModelError(f"{path}: results file is missing 'stages' group")
+            self._stages = [self._f["stages"][k] for k in sorted(self._f["stages"], key=int)]
+        except BaseException:
             self._f.close()
-            raise ModelError(f"{path}: not a SlipSurface results file")
-        ver = int(self._f.attrs["format_version"])
-        if ver > FORMAT_VERSION:
-            self._f.close()
-            raise ModelError(f"{path}: results format v{ver} is newer than this library")
-        self._stages = [self._f["stages"][k] for k in sorted(self._f["stages"], key=int)]
+            raise
 
     def close(self) -> None:
         self._f.close()

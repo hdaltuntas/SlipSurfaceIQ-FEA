@@ -276,10 +276,16 @@ class LinerSpec:
         factor = percent / 100.0
         ea = self.E * self.A - (1 - factor) * self.shotcrete_EA
         ei = self.E * self.I - (1 - factor) * self.shotcrete_EI
+        new_A = ea / self.E
         return dataclasses.replace(
-            self, A=ea / self.E, I=ei / self.E,
+            self,
+            A=new_A,
+            I=ei / self.E,
             As=self.As * ea / (self.E * self.A),
-            shotcrete_EA=0.0, shotcrete_EI=0.0,
+            # Preserve linear self-weight (unit_weight * A) across shotcrete curing stages.
+            unit_weight=self.unit_weight * (self.A / new_A),
+            shotcrete_EA=0.0,
+            shotcrete_EI=0.0,
             initial_capacity_percent=100.0,
         )
 
@@ -343,12 +349,19 @@ class InterfaceSpec:
         """Strength from ``R`` (``c_i = R c``, ``tan phi_i = R tan phi``); stiffness from
         ``E_i = R_s^2 E`` with ``R_s = R_stiffness`` (default ``R``, as in PLAXIS). Use
         ``R_stiffness=1`` for a smooth wall (``R`` -> 0) that must stay normally stiff."""
-        import math
-
         p = soil.params
+        if "E" not in p or "nu" not in p:
+            raise ModelError(
+                f"interface '{name}': cannot derive stiffness from soil '{soil.name}' "
+                f"(model '{soil.model}' has no constant E/nu); construct InterfaceSpec directly"
+            )
+        if not math.isfinite(t_v) or t_v <= 0.0:
+            raise ModelError(
+                f"interface '{name}': virtual thickness t_v must be finite and positive"
+            )
         E, nu = p["E"], p["nu"]
         Rs = R if R_stiffness is None else R_stiffness
-        if not (0.0 < R <= 1.0 and 0.0 < Rs <= 1.0):
+        if not (math.isfinite(R) and math.isfinite(Rs) and 0.0 < R <= 1.0 and 0.0 < Rs <= 1.0):
             raise ModelError(f"interface '{name}': R and R_stiffness must be in (0, 1]")
         Ei = Rs * Rs * E
         G = Ei / (2 * (1 + nu))

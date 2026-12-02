@@ -25,7 +25,7 @@ def excavation_stage_balance(model, result, index):
     """Reactions vs weight plus loads after excavating inactive continuum."""
     if model.analysis is not Analysis.PLANE_STRAIN:
         raise ValueError("Only plane strain is supported")
-    if not 0 <= index < len(result.stages):
+    if not 0 <= index < len(result.stages) or index >= len(model.stages):
         raise IndexError("Stage outside computed results")
     if model.initial.mode not in ("gravity", "k0_field"):
         raise ValueError("Gravity/K0 initial state required")

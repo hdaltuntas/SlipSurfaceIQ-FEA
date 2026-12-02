@@ -49,6 +49,8 @@ def element_nodal_values(
 
 def nodal_average(mesh: Mesh, gp_values: dict[str, NDArray[np.float64]]) -> NDArray[np.float64]:
     """Average extrapolated element values at shared nodes -> (nn, ncomp); NaN if unused."""
+    if not gp_values:
+        raise ValueError("gp_values must contain at least one element block")
     ncomp = next(iter(gp_values.values())).shape[-1]
     acc = np.zeros((mesh.nn, ncomp))
     cnt = np.zeros(mesh.nn)
@@ -125,6 +127,8 @@ def spr(
     problem it is up to 2x worse there, while 2-3x better inside for T6/Q8);
     ``boundary="spr"`` uses the patch values everywhere.
     """
+    if not gp_values:
+        raise ValueError("gp_values must contain at least one element block")
     ncomp = next(iter(gp_values.values())).shape[-1]
     nn = mesh.nn
     acc = np.zeros((nn, ncomp))

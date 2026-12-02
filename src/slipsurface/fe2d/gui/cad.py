@@ -121,6 +121,9 @@ class CadCanvas(QGraphicsView):
         self.point_fixities = ()
         self.mesh_refinements = ()
         self._region_labels = []
+        self._fit_timer = QTimer(self)
+        self._fit_timer.setSingleShot(True)
+        self._fit_timer.timeout.connect(self._apply_auto_fit)
         self.setSceneRect(-4, -12, 28, 18)
         self.setDragMode(QGraphicsView.DragMode.NoDrag)
 
@@ -298,10 +301,14 @@ class CadCanvas(QGraphicsView):
         self.centerOn(rect.center())
         self._layout_region_labels()
 
+    def _apply_auto_fit(self):
+        if self._auto_fit:
+            self._apply_fit()
+
     def showEvent(self, event):
         super().showEvent(event)
         if self._auto_fit:
-            QTimer.singleShot(0, lambda: self._auto_fit and self._apply_fit())
+            self._fit_timer.start(0)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -355,6 +362,8 @@ class CadCanvas(QGraphicsView):
         q = np.array([p.x(), -p.y()])
         best, found = self._tolerance(7), None
         for entity in self.entities:
+            if entity.name in self.hidden_entities:
+                continue
             for vertex in entity.points:
                 dist = float(np.linalg.norm(np.asarray(vertex) - q))
                 if dist <= best:
@@ -364,6 +373,8 @@ class CadCanvas(QGraphicsView):
     def _vertex_neighbours(self, vertex):
         pairs = []
         for entity in self.entities:
+            if entity.name in self.hidden_entities:
+                continue
             pts = list(entity.points)
             for i, v in enumerate(pts):
                 if tuple(v) != vertex:
@@ -1224,7 +1235,8 @@ class CadDialog(QDialog):
                         lambda on, f=field, e=edge: self.set_edge_rule(e, **{f: on})
                     )
                 menu.addAction(
-                    f"Pressure… ({rule.pressure:g} kPa)", lambda e=edge: self.ask_pressure(e)
+                    f"Pressure… ({rule.pressure:g} kPa)",
+                    lambda _checked=False, e=edge: self.ask_pressure(e),
                 )
                 menu.addAction("Pressure / load table…", lambda: self.show_inspector(1))
             menu.addSeparator()

@@ -30,7 +30,7 @@ from ..core.enums import Analysis, Drainage, ElemType, PlasticFlag
 from ..fem.progress import SolveCancelled, SolveProgress
 from ..fem.srf import SRFResult, strength_reduction
 from ..fem.static import SolveResult, StageResult, solve
-from ..io.project import Project, load_project, save_project
+from ..io.project import Project, load_project, open_project_results, save_project
 from ..io.project_json import load_model, save_model
 from ..io.results_h5 import (
     ResultsFile,
@@ -40,7 +40,6 @@ from ..io.results_h5 import (
     save_results,
     write_results,
 )
-from ..io.ssproj import open_project_results
 from ..io.vtk_export import write_vtu
 from ..model import (
     BoltSpec,
@@ -123,7 +122,7 @@ def export_vtu(
             else:
                 value = np.full(b.ne, np.nan)
             values.append(value)
-        cd["plastic"] = np.concatenate(values)
+        cd["plastic"] = np.concatenate(values) if values else np.empty(0, dtype=np.float64)
     return write_vtu(path, mesh, pd, cd)
 
 

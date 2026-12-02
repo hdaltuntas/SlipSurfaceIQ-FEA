@@ -48,7 +48,8 @@ def test_goodman_remains_default_and_roundtrips_unchanged(qt_app):
     assert form.name.text() == "joint"
     assert form.law.currentData() == "goodman"
     assert not form.fields["initial_gap"].isEnabled()
-    assert InterfaceDialog(model).law.currentData() == "goodman"
+    default_form = InterfaceDialog(model)
+    assert default_form.law.currentData() == "goodman"
     form.apply()
     assert form.updated.interfaces["contact"] == model.interfaces["contact"]
 

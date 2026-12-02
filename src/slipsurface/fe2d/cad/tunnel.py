@@ -63,6 +63,14 @@ class TunnelSection:
                 )
             if self.invert_depth < 0:
                 raise ValueError("Invert depth cannot be negative.")
+            xb = (self.radius - self.wall_radius) + float(
+                np.sqrt(self.wall_radius**2 - self.wall_height**2)
+            )
+            if xb <= 1e-9:
+                raise ValueError(
+                    "Wall height is too large for the crown and wall radii "
+                    "(side walls meet or cross)."
+                )
         bottom, top = self.bounds_y()
         if self.parts >= 2 and not bottom < self.heading_level < top:
             raise ValueError("Top-heading level must lie inside the section.")
@@ -89,7 +97,9 @@ class TunnelSection:
         if d > 1e-9:
             Ri = (xb**2 + d**2) / (2 * d)
             yc = -h - d + Ri
-            a0, a1 = np.arctan2(-h - yc, -xb), np.arctan2(-h - yc, xb)
+            a0, a1 = float(np.arctan2(-h - yc, -xb)), float(np.arctan2(-h - yc, xb))
+            if a1 <= a0:
+                a1 += 2.0 * np.pi
             lengths.append(Ri * (a1 - a0))
         else:
             lengths.append(2 * xb)

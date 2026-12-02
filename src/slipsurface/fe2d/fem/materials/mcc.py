@@ -176,8 +176,8 @@ class ModifiedCamClay:
 
         # ------------------------------------------------------- consistent tangent
         evp = dl * (2 * p - pc)
-        E1 = (pn + a_sh) * np.exp(b * (dv - evp)) - a_sh
-        E2 = pcn * np.exp(th * evp)
+        E1 = (pn + a_sh) * np.exp(np.clip(b * (dv - evp), -50.0, 50.0)) - a_sh
+        E2 = pcn * np.exp(np.clip(th * evp, -50.0, 50.0))
         de = np.stack([2 * dl, -dl, 2 * p - pc], axis=1)
         J = np.empty((pl.size, 3, 3))
         J[:, 0, :] = b * (E1 + a_sh)[:, None] * de
@@ -206,15 +206,17 @@ class ModifiedCamClay:
         dp_de = dp[:, 0:1] * d_dev[None] + dp[:, 1:2] * d_qtr
         dq_de = dq[:, 0:1] * d_dev[None] + dq[:, 1:2] * d_qtr
         c = math.sqrt(2.0 / 3.0)
-        dn = (np.eye(4)[None] - np.einsum("mi,mj->mij", nhat, nhat * _W)) / np.maximum(
-            snorm[pl], 1e-300
-        )[:, None, None]
-        dn_de = np.einsum("mij,mjk->mik", dn, 2.0 * Gp[:, None, None] * PDT[None])
+        # c * q / ||s_tr|| == 1 / a identically; cancelling ||s_tr|| keeps the exact
+        # deviatoric limit (2 G / a) * P_dev at isotropic states (s_tr == 0).
+        proj = np.eye(4)[None] - np.einsum("mi,mj->mij", nhat, nhat * _W)
+        dev_t = np.einsum("mij,mjk->mik", proj, (2.0 * Gp / a)[:, None, None] * PDT[None])
         D[pl] = (
             -np.einsum("i,mj->mij", _M, dp_de)
             + c * np.einsum("mi,mj->mij", nhat, dq_de)
-            + c * q[:, None, None] * dn_de
+            + dev_t
         )
+        if not np.all(np.isfinite(D[pl])):
+            raise LocalIntegrationError("MCC consistent tangent is non-finite")
         return sig, q_out, D, flag
 
 

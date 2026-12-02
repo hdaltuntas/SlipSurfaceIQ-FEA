@@ -149,6 +149,8 @@ class BarGroup:
     nd = 4
 
     def __init__(self, block: ElementBlock, coords: Arr, spec: BoltSpec, analysis: Analysis):
+        if analysis is Analysis.AXISYMMETRIC:
+            raise NotImplementedError("bar elements in axisymmetry are not available yet")
         self.block, self.tag, self.spec = block, block.tag, spec
         X = coords[block.conn]
         d = X[:, 1] - X[:, 0]

@@ -47,17 +47,46 @@ def independent_stage_loads(model, stage, *, active_masks=None):
     Orientation is fixed using a unique continuum-owner centroid and does
     not depend on the orientation of edge-set connectivity. Curved quadratic
     edges and internal surfaces are explicitly outside this reference.
+    When ``active_masks`` is given, excavated/inactive edges are skipped to
+    match the solver's live-edge filtering.
     """
     mesh = model.mesh
     neighbors = _boundary_edge_map(mesh, active_masks)
+    used = None
+    if active_masks is not None:
+        used = np.zeros(mesh.nn, dtype=bool)
+        for block in mesh.blocks:
+            if block.tag not in active_masks:
+                continue
+            mask = np.asarray(active_masks[block.tag], dtype=bool)
+            if mask.shape != (block.ne,):
+                raise ValueError(f"{block.tag}: active mask shape mismatch")
+            used[block.conn[mask].ravel()] = True
     total = np.zeros(2)
     for load in stage.loads:
         if isinstance(load, PointLoad):
-            if not 0 <= load.node < mesh.nn:
+            if (
+                isinstance(load.node, (bool, np.bool_))
+                or not isinstance(load.node, (int, np.integer))
+                or not 0 <= load.node < mesh.nn
+            ):
                 raise ValueError("Point load node is outside the mesh")
-            total += [load.fx, load.fy]
+            if used is not None and not used[load.node]:
+                raise ValueError("Point load requires an active mesh node")
+            force = np.asarray([load.fx, load.fy], dtype=float)
+            if not np.isfinite(force).all():
+                raise ValueError("Nonfinite point load")
+            total += force
         elif isinstance(load, EdgeLoad):
-            for edge in mesh.edges(load.edge_set):
+            if not np.isfinite([load.qn, load.qt]).all():
+                raise ValueError("Nonfinite edge traction")
+            edges = mesh.edges(load.edge_set)
+            if used is not None:
+                live = used[edges].all(axis=1)
+                if not live.any():
+                    raise ValueError("Loaded edge set has no active edges")
+                edges = edges[live]
+            for edge in edges:
                 ends = mesh.coords[edge[:2]]
                 tangent = ends[1] - ends[0]
                 length = np.linalg.norm(tangent)
@@ -93,7 +122,7 @@ def dry_stage_load_balance(model, result, stage_index):
     """
     if model.analysis is not Analysis.PLANE_STRAIN:
         raise ValueError("Only plane-strain dry balance is supported")
-    if not 0 <= stage_index < len(result.stages):
+    if not 0 <= stage_index < len(result.stages) or stage_index >= len(model.stages):
         raise IndexError("Stage index is outside computed results")
     if model.initial.mode not in ("gravity", "k0_field"):
         raise ValueError("Requires gravity/K0 initialized models")
@@ -109,13 +138,32 @@ def dry_stage_load_balance(model, result, stage_index):
     for index in range(stage_index + 1):
         definition = model.stages[index]
         computed = result.stages[index]
+        if definition.name != computed.name:
+            raise ValueError("Stage order disagrees with model definition")
+        lam = getattr(computed, "lam", None)
+        if (
+            isinstance(lam, (bool, np.bool_))
+            or lam is None
+            or not isinstance(lam, (int, float, np.number))
+            or not np.isfinite(float(lam))
+            or not 0.0 < float(lam) <= 1.0
+            or not np.isclose(float(lam), definition.load_split, rtol=0.0, atol=1e-12)
+        ):
+            raise ValueError("Computed stage load factor disagrees with stage definition")
+        if model.initial.mode == "k0_field" and float(lam) < 1.0:
+            raise ValueError(
+                "Partial load stages under k0_field require an incremental release budget"
+            )
         if definition.water.mode != "none":
             raise ValueError("Stage water needs a separate force budget")
         if definition.seismic_kh or definition.seismic_kv:
             raise ValueError("Seismic inertia needs a separate force budget")
         if definition.displacements or definition.material_override:
             raise ValueError("Stage displacement/material override is unsupported")
-        if definition.active_regions is not None:
+        if (
+            definition.active_regions is not None
+            and definition.active_regions != model.initial.active_regions
+        ):
             raise ValueError("Staged excavation is outside the loaded-domain contract")
         if definition.active_structures:
             raise ValueError("Structure activation is outside the loaded-domain contract")
@@ -128,8 +176,10 @@ def dry_stage_load_balance(model, result, stage_index):
                 mask, computed.active[tag]
             ):
                 raise ValueError("Active finite-element set changed between stages")
-        desired = independent_stage_loads(model, definition)
-        last = last + float(computed.lam) * (desired - last)
+        desired = independent_stage_loads(
+            model, definition, active_masks=computed.active
+        )
+        last = last + float(lam) * (desired - last)
 
     # Existing gravity budget is restricted to stages with no external loads.
     # Compute its independent weight terms here using active quadrature
@@ -153,7 +203,10 @@ def dry_stage_load_balance(model, result, stage_index):
             length = np.linalg.norm(coords[:, 1] - coords[:, 0], axis=1)
             beam_weight += float(np.sum(length[mask]) * spec.A * spec.unit_weight)
     expected = -last + np.array([0., soil_weight + beam_weight])
-    actual = np.asarray(stage.reactions)[:, :2].sum(axis=0)
+    reactions = np.asarray(stage.reactions, dtype=float)
+    if reactions.ndim != 2 or reactions.shape[1] < 2 or not np.isfinite(reactions).all():
+        raise ValueError("Invalid stage reactions")
+    actual = reactions[:, :2].sum(axis=0)
     residual = actual - expected
     scale = max(np.linalg.norm(expected), np.linalg.norm(last), soil_weight, 1.)
     return {
