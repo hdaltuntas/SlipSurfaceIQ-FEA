@@ -28,7 +28,7 @@ def stage_names(drawing):
 
 
 def region_state(drawing, row, entity, model=None):
-    from ..gui.editing import stage_region_material
+    from ..editing import stage_region_material
 
     material = "soil"
     if model is not None and entity.region in model.mesh.regions():
@@ -72,7 +72,7 @@ def apply_assignments(model, drawing):
     """Apply after ordinary mesh generation/transfer so explicit drawing edits win."""
     if not drawing.material_library and not drawing.material_assignments:
         return model
-    from ..gui.editing import set_region_stage_state
+    from ..editing import set_region_stage_state
 
     model = replace(model, materials={**model.materials, **material_specs(drawing, model)})
     names = ["Initial", *[s.name for s in model.stages]]

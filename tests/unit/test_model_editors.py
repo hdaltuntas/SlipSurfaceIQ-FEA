@@ -11,10 +11,10 @@ pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QDialog, QPushButton
 
 from slipsurface.fe2d import api
+from slipsurface.fe2d.editing import apply_blast_disturbance, put_structure, remove_structure
 from slipsurface.fe2d.gui.app import MainWindow
 from slipsurface.fe2d.gui.condition_editor import LoadEditor, WaterEditor
 from slipsurface.fe2d.gui.dialogs import sample_model
-from slipsurface.fe2d.gui.editing import apply_blast_disturbance, put_structure, remove_structure
 from slipsurface.fe2d.gui.material_editor import (
     MODELS,
     DisturbanceDialog,

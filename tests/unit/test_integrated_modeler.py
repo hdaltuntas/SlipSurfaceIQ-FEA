@@ -209,7 +209,7 @@ def test_staged_tunnel_is_a_separate_excavatable_region(qt_app):
 
 
 def test_advanced_property_edits_do_not_restore_old_cad_supports():
-    from slipsurface.fe2d.gui.editing import remove_structure, validate_edit
+    from slipsurface.fe2d.editing import remove_structure, validate_edit
 
     drawing = replace(
         Drawing.example(),

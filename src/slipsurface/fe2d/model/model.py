@@ -39,6 +39,17 @@ class Model:
                  ElemType.TENDON3: "tendon"}  # fmt: skip
         return {b.tag: kinds[b.etype] for b in self.mesh.blocks if b.etype in kinds}
 
+    def check_stage_names(self) -> None:
+        """Reject blank or duplicate stage names before they reach a solve.
+
+        Post-processing audits deliberately tolerate duplicate names because they
+        identify stages by index; a solver cannot, because ``SolveResult.stage(name)``
+        resolves by name and would silently pick the first match.
+        """
+        names = [stage.name.strip() for stage in self.stages]
+        if any(not name for name in names) or len(set(names)) != len(names):
+            raise ModelError("Stage names must be non-empty and unique.")
+
     def validate(self) -> None:
         """Raise :class:`ModelError` on any dangling reference."""
         for name, mat in self.materials.items():

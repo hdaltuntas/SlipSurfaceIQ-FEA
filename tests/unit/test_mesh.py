@@ -78,3 +78,11 @@ def test_mapped_quads(etype):
     assert m.edges("top").shape == (6, etype.nodes_per_edge)
     pm = plate_with_hole(1.0, 4.0, 8, 16, etype)
     assert _area(pm) == pytest.approx(16.0 - np.pi / 4, rel=2e-3 if etype is ElemType.Q4 else 1e-5)
+
+def test_every_element_type_has_a_consistent_node_count():
+    from slipsurface.fe2d.core.enums import _NEN
+
+    assert set(ElemType) == set(_NEN)
+    for etype in ElemType:
+        assert etype.nen == _NEN[etype]
+        assert etype.nen > 0

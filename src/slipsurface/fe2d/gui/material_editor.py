@@ -21,9 +21,9 @@ from PySide6.QtWidgets import (
 )
 
 from .. import api
+from ..editing import apply_blast_disturbance, put_material, remove_material, validate_edit
 from ..fem.materials import build, hb_parameters
 from ..model.materials import DP_MATCH, hoek_diederichs_ratio
-from .editing import apply_blast_disturbance, put_material, remove_material, validate_edit
 from .form_helpers import EditorDialog, table, toolbar
 
 MODELS = ["elastic", "mohr_coulomb", "hoek_brown", "mcc", "drucker_prager", "von_mises"]
@@ -337,7 +337,7 @@ class DisturbanceDialog(QDialog):
         self.parent_spec = spec
         self.updated = None
         self.assign = False
-        from .editing import blast_disturbance_regions
+        from ..editing import blast_disturbance_regions
 
         layout = QFormLayout(self)
         D0 = float(spec.params.get("D", 0.0))

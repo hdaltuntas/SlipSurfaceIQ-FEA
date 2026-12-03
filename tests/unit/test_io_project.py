@@ -168,3 +168,24 @@ def test_not_a_project(tmp_path):
     with pytest.raises(ModelError):
         ResultsFile(save_mesh(unstructured_mesh(Domain().add_polygon([(0, 0), (1, 0), (0, 1)]),
                                                 h=0.5), tmp_path / "mesh_only.h5"))  # fmt: skip
+
+def test_schema_migration_hook_is_exercised(staged, monkeypatch):
+    from slipsurface.fe2d.io import project_json
+
+    model, _ = staged
+    document = project_json.model_to_dict(model)
+    document["schema_version"] = 0
+    calls = []
+
+    def migrate_v0(doc):
+        calls.append(doc["schema_version"])
+        return {**doc, "schema_version": 1}
+
+    monkeypatch.setitem(project_json.MIGRATIONS, 0, migrate_v0)
+    restored = project_json.model_from_dict(document)
+    assert calls == [0]
+    assert restored.stages[0].name == model.stages[0].name
+    assert restored.mesh.nn == model.mesh.nn
+
+    with pytest.raises(ModelError, match="cannot migrate"):
+        project_json.model_from_dict({**document, "schema_version": -1})

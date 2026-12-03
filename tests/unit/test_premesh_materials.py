@@ -16,8 +16,8 @@ from slipsurface.fe2d.cad.material_assignment import (
     serialize_materials,
 )
 from slipsurface.fe2d.cad.transfer import transfer_model
+from slipsurface.fe2d.editing import set_region_stage_state, stage_region_material
 from slipsurface.fe2d.gui.app import MainWindow
-from slipsurface.fe2d.gui.editing import set_region_stage_state, stage_region_material
 from slipsurface.fe2d.gui.project_properties import DraftRegionStageDialog
 
 

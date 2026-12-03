@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import math
 
+from .audit_status import AuditStatus, summarize_audits
+
 
 def classify_balance(row: dict, metric: str, *, tolerance: float = 1e-6) -> dict:
     """Return an annotated copy; never silently certify nonfinite residuals."""
@@ -17,12 +19,12 @@ def classify_balance(row: dict, metric: str, *, tolerance: float = 1e-6) -> dict
     result = dict(row)
     result["acceptance_tolerance"] = tolerance
     if not math.isfinite(value) or value < 0:
-        result["status"] = "failed"
+        result["status"] = AuditStatus.FAILED.value
         result["reason"] = f"Invalid relative force imbalance: {value}"
     elif value <= tolerance:
-        result["status"] = "passed"
+        result["status"] = AuditStatus.PASSED.value
     else:
-        result["status"] = "failed"
+        result["status"] = AuditStatus.FAILED.value
         result["reason"] = (
             f"Relative force imbalance {value:.6g} exceeds {tolerance:.6g}"
         )
@@ -30,19 +32,14 @@ def classify_balance(row: dict, metric: str, *, tolerance: float = 1e-6) -> dict
 
 
 def summarize_balances(rows: list[dict]) -> dict:
-    """Count audited stages without interpreting unsupported as passing."""
-    statuses = ("passed", "failed", "unsupported")
-    counts = {state: sum(row.get("status") == state for row in rows)
-              for state in statuses}
-    unknown = len(rows) - sum(counts.values())
-    if unknown:
-        raise ValueError("Unknown balance status in report")
-    return {
-        **counts,
-        "total": len(rows),
-        "all_supported_passed": counts["failed"] == 0 and counts["passed"] > 0,
-        "fully_verified": counts["failed"] == 0
-        and counts["unsupported"] == 0
-        and counts["passed"] == len(rows)
-        and bool(rows),
-    }
+    """Compact balance summary without interpreting unsupported as passing.
+
+    Balance rows only distinguish ``passed``/``failed``/``unsupported``; the full
+    audit vocabulary is available through :func:`summarize_audits`.
+    """
+    report = summarize_audits(rows)
+    keys = ("passed", "failed", "unsupported", "total", "all_supported_passed", "fully_verified")
+    return {key: report[key] for key in keys}
+
+
+__all__ = ["classify_balance", "summarize_balances"]

@@ -569,7 +569,7 @@ def chain_end_displacements(result, stage, segments):
 
 def beam_profile_tags(model):
     """``(tag, label)`` for liners and piles (beam members), in display order."""
-    from .editing import structure_label
+    from ..editing import structure_label
 
     tags = []
     for tag, kind in model.structure_tags().items():
@@ -652,7 +652,7 @@ class StructureForceDialog(QDialog):
 
     def __init__(self, result, stage_index, tag, parent=None):
         super().__init__(parent)
-        from .editing import structure_label
+        from ..editing import structure_label
 
         self.solve_result, self.tag = result, tag
         self.setWindowTitle(f"Section forces · {structure_label(result.model, tag)}")

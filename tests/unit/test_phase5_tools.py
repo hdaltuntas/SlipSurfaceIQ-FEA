@@ -9,10 +9,10 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 from slipsurface.fe2d import api
+from slipsurface.fe2d.editing import remove_interface
 from slipsurface.fe2d.gui.boundary_editor import BoundaryDialog
 from slipsurface.fe2d.gui.canvas import MeshCanvas
 from slipsurface.fe2d.gui.dialogs import sample_model
-from slipsurface.fe2d.gui.editing import remove_interface
 from slipsurface.fe2d.gui.stage_editor import StageDetailDialog
 from slipsurface.fe2d.gui.structure_editor import InterfaceDialog
 from slipsurface.fe2d.mesh import Domain, unstructured_mesh

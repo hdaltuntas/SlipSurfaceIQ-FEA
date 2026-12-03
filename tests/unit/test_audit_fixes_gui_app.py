@@ -20,12 +20,12 @@ from slipsurface.fe2d import api
 from slipsurface.fe2d.cad.geometry import ConstructionStep, Drawing, Entity
 from slipsurface.fe2d.cad.lining import LiningSystem
 from slipsurface.fe2d.cad.supports import SupportAssignment, bolt_section
+from slipsurface.fe2d.editing import validate_edit
 from slipsurface.fe2d.examples.validation import rs2_b5_embedded_bond_model
 from slipsurface.fe2d.gui.app import MainWindow
 from slipsurface.fe2d.gui.contact_audit import ContactAuditDialog
 from slipsurface.fe2d.gui.dialogs import sample_model
 from slipsurface.fe2d.gui.drawing_supports import DrawingSupportPanel
-from slipsurface.fe2d.gui.editing import validate_edit
 from slipsurface.fe2d.gui.material_editor import DisturbanceDialog
 from slipsurface.fe2d.gui.project_properties import ProjectPropertiesDialog
 from slipsurface.fe2d.gui.stage_editor import InitialDialog, StageDialog
@@ -470,3 +470,17 @@ def test_bug40_python_m_slipsurface_fe2d_gui_entry_point_works():
     )
     assert proc.returncode == 0, proc.stderr
     assert "SlipSurfaceIQ native desktop" in proc.stdout
+
+def test_loaded_drawing_is_not_reported_dirty_by_form_rounding(qt_app):
+    from types import SimpleNamespace
+
+    window = MainWindow()
+    drawing = replace(
+        Drawing.example(),
+        h=0.123456,
+        E=12345.6789,
+        nu=0.312345,
+    )
+    window.cad.load_model(SimpleNamespace(geometry=drawing.to_dict()))
+    assert not window.cad.unsaved
+    assert not window.cad.mesh_outdated

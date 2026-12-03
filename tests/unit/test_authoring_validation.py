@@ -101,3 +101,29 @@ def test_invalid_property_values_are_rejected(spec):
 def test_above_yield_pretension_remains_supported():
     # Existing solver clips installation pretension; S2 verifies its physical response.
     assert api.BoltSpec("bolt", 2e5, 50, pretension=150).pretension == 150
+
+
+@pytest.mark.parametrize("names", [("same", "same"), ("ok", "  "), ("", "ok")])
+def test_authoring_rejects_blank_or_duplicate_stage_names(names):
+    m = replace(model(), stages=[api.Stage(n) for n in names])
+    # Post-processing audits and legacy results still identify stages by index,
+    # so the permissive structural check stays available.
+    m.validate()
+    with pytest.raises(ModelError, match="unique"):
+        m.check_stage_names()
+
+
+def test_duplicate_stage_name_lookup_is_ambiguous_not_first_match():
+    from types import SimpleNamespace
+
+    from slipsurface.fe2d.fem.static import SolveResult
+
+    result = SolveResult(
+        model=None,
+        geom={},
+        initial=None,
+        stages=[SimpleNamespace(name="same"), SimpleNamespace(name="same")],
+    )
+    assert result.stage(1).name == "same"
+    with pytest.raises(ValueError, match="ambiguous"):
+        result.stage("same")

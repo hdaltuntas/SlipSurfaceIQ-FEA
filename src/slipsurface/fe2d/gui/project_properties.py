@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import api
-from .editing import (
+from ..editing import (
     region_label,
     set_region_stage_state,
     stage_active_structures,

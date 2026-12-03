@@ -11,7 +11,7 @@ from slipsurface.fe2d import api
 from slipsurface.fe2d.cad.geometry import BoundaryRule, Drawing, Entity
 from slipsurface.fe2d.cad.supports import SupportAssignment
 from slipsurface.fe2d.cad.transfer import transfer_model
-from slipsurface.fe2d.gui.editing import put_interface, put_structure, remove_structure
+from slipsurface.fe2d.editing import put_interface, put_structure, remove_structure
 
 
 def drawing(h=1.5, top=50.0, excavation=True):

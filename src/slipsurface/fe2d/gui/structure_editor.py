@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import api
-from .editing import put_structure, remove_interface, remove_structure, validate_edit
+from ..editing import put_structure, remove_interface, remove_structure, validate_edit
 from .form_helpers import EditorDialog, toolbar
 from .interface_authoring import (
     GOODMAN_FIELDS,

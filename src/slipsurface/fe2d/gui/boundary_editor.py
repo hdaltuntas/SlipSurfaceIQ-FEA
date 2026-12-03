@@ -13,8 +13,8 @@ from PySide6.QtWidgets import (
 )
 
 from .. import api
+from ..editing import validate_edit
 from ..model.boundary import Displacement
-from .editing import validate_edit
 from .form_helpers import EditorDialog, remove_row, table, toolbar
 
 

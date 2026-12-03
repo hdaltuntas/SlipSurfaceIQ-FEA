@@ -10,15 +10,15 @@ from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, Q
 from PySide6.QtWidgets import QGraphicsItem, QGraphicsScene, QGraphicsView
 
 from ..core.enums import ElemType
-from ..post.contact_results import CONTACT_FIELDS, contact_points
-from ..post.recovery import element_nodal_values, principal_stresses
-from .editing import (
+from ..editing import (
     region_label,
     stage_active_regions,
     stage_active_structures,
     stage_region_material,
     structure_label,
 )
+from ..post.contact_results import CONTACT_FIELDS, contact_points
+from ..post.recovery import element_nodal_values, principal_stresses
 
 _ORDERS = {
     ElemType.T3: [0, 1, 2],

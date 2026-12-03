@@ -169,3 +169,9 @@ __all__ = [
     "save_results",
     "strength_reduction",
 ]
+
+# Read-only audit surface: ``api.diagnostics``. Imported last so the post modules
+# it re-exports cannot run before the public API names exist.
+from . import diagnostics  # noqa: E402
+
+__all__ += ["diagnostics"]

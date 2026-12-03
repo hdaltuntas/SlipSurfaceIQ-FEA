@@ -113,9 +113,13 @@ class SolveResult:
     def stage(self, name_or_index: str | int) -> StageResult:
         if isinstance(name_or_index, int):
             return self.stages[name_or_index]
-        for s in self.stages:
-            if s.name == name_or_index:
-                return s
+        matches = [stage for stage in self.stages if stage.name == name_or_index]
+        if len(matches) == 1:
+            return matches[0]
+        if len(matches) > 1:
+            raise ValueError(
+                f"Stage name {name_or_index!r} is ambiguous; select a stage by index."
+            )
         raise KeyError(name_or_index)
 
     @property

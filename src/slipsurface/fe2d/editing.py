@@ -1,4 +1,9 @@
-"""Qt-independent, transactional editing operations used by the desktop forms."""
+"""Qt-independent, transactional model editing shared by the CAD and desktop layers.
+
+This module sits above the solver API and below the GUI: it owns staged material,
+structure and geometry-synchronisation operations so that ``cad`` no longer needs
+to import ``gui``. It intentionally imports no Qt symbols.
+"""
 
 from __future__ import annotations
 
@@ -7,19 +12,17 @@ from dataclasses import replace
 
 import numpy as np
 
-from .. import api
-from ..cad.transfer import forget_mesh_edit, record_mesh_edit
-from ..fem.materials import build
-from ..mesh.structures import add_bar, add_bars_along, add_beams
+from . import api
+from .cad.transfer import forget_mesh_edit, record_mesh_edit
+from .fem.materials import build
+from .mesh.structures import add_bar, add_bars_along, add_beams
 
 
 def validate_edit(model):
     model.validate()
+    model.check_stage_names()
     for spec in model.materials.values():
         build(spec)
-    names = [s.name.strip() for s in model.stages]
-    if any(not name for name in names) or len(set(names)) != len(names):
-        raise ValueError("Stage names must be non-empty and unique.")
     if model.geometry and model.geometry.get("supports"):
         # Keep CAD-linked definitions in step with advanced mesh property edits/deletions.
         assignments = []
@@ -33,7 +36,7 @@ def validate_edit(model):
                     for key, value in assignment["properties"].items()
                 }
                 if isinstance(spec, api.BoltSpec) and "diameter_mm" in properties:
-                    from ..cad.supports import bolt_section
+                    from .cad.supports import bolt_section
 
                     ea, fy = bolt_section(
                         properties["diameter_mm"], properties.get("grade_code", 0)
@@ -48,7 +51,7 @@ def validate_edit(model):
         model = replace(model, geometry={**model.geometry, "supports": assignments})
     if model.geometry and (model.geometry.get("material_library")
                            or model.geometry.get("material_assignments")):
-        from ..cad.material_assignment import serialize_materials
+        from .cad.material_assignment import serialize_materials
 
         regions = {e["name"]: e["region"] for e in model.geometry.get("entities", [])
                    if e["kind"] == "region"}
@@ -380,7 +383,7 @@ def set_region_stage_state(
 
 def sync_stage_geometry(original_stages, model):
     """Update CAD drawing stage provenance after renames, deletions, or reordering."""
-    from ..cad.geometry import Drawing
+    from .cad.geometry import Drawing
 
     geometry = model.geometry
     if not geometry:
@@ -453,7 +456,7 @@ def set_structure_stage_state(
     """RS2-style structure activation/deactivation from ``stage_index`` onwards.
 
     A pile's skin interfaces are switched together with the pile."""
-    from ..cad.supports import companion_tags
+    from .cad.supports import companion_tags
 
     if tag not in model.structure_tags():
         raise ValueError(f"Unknown structure: {tag}")
@@ -513,7 +516,7 @@ def append_stage_rs2(model, after_index: int | None = None, name: str | None = N
 
 def put_interface(model, spec, edge_set, side="left"):
     """Split a named edge transactionally; preserve the model's activation policy."""
-    from ..mesh.structures import insert_interface
+    from .mesh.structures import insert_interface
 
     if not spec.name.strip() or "," in spec.name or spec.name == "auto":
         raise ValueError("Interface label cannot be empty, contain a comma, or be auto.")

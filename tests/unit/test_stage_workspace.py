@@ -12,12 +12,12 @@ from PySide6.QtWidgets import QDialog, QMenu, QMessageBox
 from slipsurface.fe2d import api
 from slipsurface.fe2d.cad.geometry import ConstructionStep, Drawing, Entity
 from slipsurface.fe2d.cad.transfer import transfer_model
-from slipsurface.fe2d.gui.app import MainWindow
-from slipsurface.fe2d.gui.editing import (
+from slipsurface.fe2d.editing import (
     set_project_stages,
     set_region_stage_state,
     stage_region_material,
 )
+from slipsurface.fe2d.gui.app import MainWindow
 from slipsurface.fe2d.gui.project_properties import ProjectPropertiesDialog, RegionStageDialog
 
 

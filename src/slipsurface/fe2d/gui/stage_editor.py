@@ -21,9 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import api
-from .boundary_editor import DisplacementEditor
-from .condition_editor import LoadEditor, WaterEditor
-from .editing import (
+from ..editing import (
     parse_regions,
     parse_tags,
     region_label,
@@ -31,6 +29,8 @@ from .editing import (
     structure_label,
     validate_edit,
 )
+from .boundary_editor import DisplacementEditor
+from .condition_editor import LoadEditor, WaterEditor
 from .form_helpers import EditorDialog, table, toolbar
 from .timeline import StageTimeline
 

@@ -53,8 +53,8 @@ def apply_interface_spec(model, spec, *, tag=None, edge_set=None, side="left"):
     This is a preflight check, not a proof of global constraint sufficiency.
     """
     # Geometry editing has optional CAD dependencies; parsing does not.
+    from ..editing import put_interface, validate_edit
     from ..fem.unilateral_contact import StagedNormalContactGroup
-    from .editing import put_interface, validate_edit
 
     if not isinstance(spec, InterfaceSpec):
         raise ValueError("Expected interface properties.")
